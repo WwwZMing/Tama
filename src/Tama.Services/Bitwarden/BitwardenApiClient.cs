@@ -94,8 +94,9 @@ public class BitwardenApiClient : IBitwardenApiClient
         bool newDeviceVerification = false)
     {
         var deviceId = DeviceIdentifier();
+        var maskedEmail = MaskEmail(email);
         Log.Information("Login attempt: email={Email}, hasTwoFactorCode={HasCode}, newDeviceFlow={NewDevice}, provider={Provider}, device={Device}",
-            email, twoFactorCode != null, newDeviceVerification, twoFactorProvider, deviceId);
+            maskedEmail, twoFactorCode != null, newDeviceVerification, twoFactorProvider, deviceId);
         try
         {
             return await LoginCoreAsync(email, masterPassword, twoFactorCode, twoFactorProvider, newDeviceVerification, deviceId);
@@ -105,9 +106,20 @@ public class BitwardenApiClient : IBitwardenApiClient
             // 必须留痕：登录失败的具体原因以前只显示在 UI 上（日志里什么都没有），
             // "跳了验证码然后失败"到底是 400、超时、还是解密失败，只能靠猜。
             Log.Error(ex, "Bitwarden login failed: email={Email}, hasTwoFactorCode={HasCode}, newDeviceFlow={NewDevice}, device={Device}",
-                email, twoFactorCode != null, newDeviceVerification, deviceId);
+                maskedEmail, twoFactorCode != null, newDeviceVerification, deviceId);
             throw;
         }
+    }
+
+    internal static string MaskEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return "(empty)";
+        var at = email.IndexOf('@');
+        if (at <= 0 || at >= email.Length - 1) return "***";
+        var local = email[..at];
+        var domain = email[(at + 1)..];
+        var prefix = local.Length <= 2 ? local[..1] : local[..2];
+        return $"{prefix}***@{domain}";
     }
 
     private async Task<BitwardenLoginResponse> LoginCoreAsync(
@@ -608,7 +620,7 @@ public class BitwardenApiClient : IBitwardenApiClient
         var request = CreateApiRequest(HttpMethod.Post, "api/ciphers", accessToken, cipherRequest);
         var response = await _http.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
-        Log.Information("CreateCipher response: {Status} {Body}", (int)response.StatusCode, body.Length > 500 ? body[..500] : body);
+        Log.Information("CreateCipher response: status={Status}, len={Len}", (int)response.StatusCode, body.Length);
         if (!response.IsSuccessStatusCode)
         {
             Log.Warning("CreateCipher failed: {Status} {Body}", (int)response.StatusCode, body.Length > 200 ? body[..200] : body);

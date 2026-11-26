@@ -201,21 +201,8 @@ public class WebAuthnService : IWebAuthnApi
             signature = ecdsa.SignData(signedData, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         }
 
-        // 诊断：完整 assertion 摘要（对照 clientDataJSON 里的 challenge 与服务器下发的 challenge 是否一致）
-        using (var cd = JsonDocument.Parse(clientDataJson))
-        {
-            var cdChallenge = cd.RootElement.GetProperty("challenge").GetString();
-            Log.Information("WebAuthn get assertion: challengeReceived={Challenge} challengeInClientData={Cd} counter={Counter} sigLen={SigLen} userHandle={Uh} publicKey={Pk} authData={Ad} signature={Sig} clientDataJSON={Cdj}",
-                req.Challenge,
-                cdChallenge,
-                record.Counter,
-                signature.Length,
-                record.UserHandle,
-                record.PublicKey,
-                Convert.ToBase64String(authData),
-                Convert.ToBase64String(signature),
-                Convert.ToBase64String(clientDataJson));
-        }
+        Log.Debug("WebAuthn get assertion: rpId={RpId} counter={Counter} sigLen={SigLen}",
+            req.RpId, record.Counter, signature.Length);
 
         var userHandle = record.UserHandle != null ? PasskeyService.DecodeBase64Url(record.UserHandle) : Array.Empty<byte>();
 

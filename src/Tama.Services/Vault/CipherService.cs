@@ -111,8 +111,8 @@ public class CipherService : IVaultApi
             TotpCount: baseSet.Count(c => !string.IsNullOrEmpty(c.Login?.Totp) && ByFolder(c) && ByType(c) && ByPasskey(c)),
             PasskeyCount: baseSet.Count(c => HasPasskey(c) && ByFolder(c) && ByType(c) && ByTotp(c)));
 
-        Log.Information("CipherSearch: {Count}/{Total} ciphers, {Folders} folders (q={Q}, types={T}, folders={F}, totp={Totp}, passkey={Pk})",
-            ciphers.Count, baseSet.Count, folders.Count, req?.Query,
+        Log.Information("CipherSearch: {Count}/{Total} ciphers, {Folders} folders (hasQuery={HasQuery}, types={T}, folders={F}, totp={Totp}, passkey={Pk})",
+            ciphers.Count, baseSet.Count, folders.Count, !string.IsNullOrEmpty(req?.Query),
             types == null ? "*" : string.Join(",", types),
             folderIds == null ? "*" : string.Join(",", folderIds),
             hasTotp, hasPasskey);

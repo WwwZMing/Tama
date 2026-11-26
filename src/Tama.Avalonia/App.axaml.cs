@@ -31,8 +31,9 @@ public partial class App : Application
         services.GetRequiredService<ThemeService>().Initialize();
         var autoLock = services.GetRequiredService<AutoLockService>();
 
+        var clipboard = services.GetRequiredService<ClipboardService>();
         var shell = new ShellViewModel(env.Session, services.GetRequiredService<ThemeService>(),
-            services.GetRequiredService<ShellAccessor>(), autoLock);
+            services.GetRequiredService<ShellAccessor>(), autoLock, clipboard);
 
         PlatformHooks.SystemLockRequested = autoLock.TriggerSystemLock;
         PlatformHooks.AppResumed = autoLock.EvaluateNow;

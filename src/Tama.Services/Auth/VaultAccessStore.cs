@@ -481,8 +481,13 @@ public sealed class VaultAccessStore
         var temp = _path + ".tmp";
         File.WriteAllText(temp, json);
         if (File.Exists(_path))
-            File.Copy(_path, _path + ".bak", overwrite: true);
+        {
+            var backup = _path + ".bak";
+            File.Copy(_path, backup, overwrite: true);
+            DatabaseProtectionService.RestrictFileToCurrentUser(backup);
+        }
         File.Move(temp, _path, overwrite: true);
+        DatabaseProtectionService.RestrictFileToCurrentUser(_path);
     }
 
     private PasswordEnvelope WrapWithPassword(string password, string vaultId, byte[] vaultKey)

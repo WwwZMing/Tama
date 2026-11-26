@@ -25,6 +25,7 @@ public partial class ShellViewModel : ObservableObject, IShell
     private readonly AppSession _session;
     private readonly ThemeService _theme;
     private readonly AutoLockService _autoLock;
+    private readonly ClipboardService _clipboard;
     private readonly Dictionary<AppPage, PageViewModel> _pages = new();
 
     private IVaultSyncNotifier? _notifier;
@@ -136,11 +137,13 @@ public partial class ShellViewModel : ObservableObject, IShell
     public global::Avalonia.Thickness KeyboardMargin => new(0, 0, 0, KeyboardInset.Bottom);
     public bool IsMobileTabBarVisible => !KeyboardInset.IsVisible;
 
-    public ShellViewModel(AppSession session, ThemeService theme, ShellAccessor shellAccessor, AutoLockService autoLock)
+    public ShellViewModel(AppSession session, ThemeService theme, ShellAccessor shellAccessor, AutoLockService autoLock,
+        ClipboardService clipboard)
     {
         _session = session;
         _theme = theme;
         _autoLock = autoLock;
+        _clipboard = clipboard;
         shellAccessor.Value = this;
         _autoLock.AttachLockCallback(LockWithReason);
 
@@ -400,6 +403,7 @@ public partial class ShellViewModel : ObservableObject, IShell
         if (!IsUnlocked) return;
 
         _autoLock.OnLocked();
+        _clipboard.ClearIfOwned();
         DetachSubscriptions();
         StopClockTimer();
         CloseOverlay();

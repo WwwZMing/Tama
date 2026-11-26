@@ -654,6 +654,7 @@ public sealed class VaultAccessService : IVaultAccessApi
         var temp = path + ".tmp";
         File.WriteAllText(temp, text, Encoding.UTF8);
         File.Move(temp, path, overwrite: true);
+        DatabaseProtectionService.RestrictFileToCurrentUser(path);
     }
 
     private static Dictionary<string, string> ParseDeepLinkQuery(string qrPayload, string host)

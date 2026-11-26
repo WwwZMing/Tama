@@ -56,6 +56,7 @@ public class LocalBridgeServer
 
             var portInfo = JsonSerializer.Serialize(new { port, token = _token });
             await File.WriteAllTextAsync(_portFilePath, portInfo);
+            Auth.DatabaseProtectionService.RestrictFileToCurrentUser(_portFilePath);
             Log.Information("Local bridge listening on 127.0.0.1:{Port}", port);
 
             while (_listener.IsListening)

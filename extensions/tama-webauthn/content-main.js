@@ -19,7 +19,7 @@
     return new Promise((resolve, reject) => {
       const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
       const handler = (e) => {
-        if (e.source !== window) return;
+        if (e.source !== window || e.origin !== window.location.origin) return;
         const d = e.data;
         if (!d || d.__kg_resp !== id) return;
         window.removeEventListener('message', handler);
@@ -27,7 +27,7 @@
         else resolve(d.__kg_data);
       };
       window.addEventListener('message', handler);
-      window.postMessage({ __kg_req: id, __kg_type: type, __kg_payload: payload }, '*');
+      window.postMessage({ __kg_req: id, __kg_type: type, __kg_payload: payload }, window.location.origin);
     });
   }
 
@@ -112,11 +112,6 @@
     // conditional UI（autocomplete="webauthn"）是 passive 监听，劫持会破坏原生选择器 → 放行
     if (options.publicKey.mediation === 'conditional') return origGet(options);
 
-    // 诊断：微软显式设置的 rpId vs 页面 hostname（判断凭据该绑定哪个域）
-    console.log(tag, 'get options: rpId=', options.publicKey.rpId, '| hostname=', window.location.hostname,
-      '| allowCredentials=', (options.publicKey.allowCredentials || []).length);
-    // 诊断：原始 challenge（页面字节 → b64url）——与 Tama 日志 challengeReceived 对比
-    console.log(tag, 'get challenge (page):', options.publicKey.challenge ? bufToB64(options.publicKey.challenge) : '(missing)');
     const payload = serializePublicKeyOptions(options.publicKey);
 
     // 只有 Tama 有匹配凭据才拦截；否则放行原生认证器（Windows Hello / 其他设备）。

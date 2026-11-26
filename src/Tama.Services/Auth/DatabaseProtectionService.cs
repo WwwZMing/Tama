@@ -8,35 +8,51 @@ public class DatabaseProtectionService
     private static readonly ILogger Log = Serilog.Log.ForContext<DatabaseProtectionService>();
 
     /// <summary>
-    /// 设置数据库文件权限，只允许当前用户访问（仅 Windows）。
-    /// 非 Windows 平台依赖文件系统自身的权限模型（如 Unix umask / macOS sandbox）。
+    /// 设置敏感文件权限，只允许当前用户与 SYSTEM 访问，并断开多余继承 ACL（仅 Windows）。
+    /// 非 Windows 平台依赖文件系统自身的权限模型（如 Unix umask / Android 沙盒）。
     /// </summary>
-    public void SetFilePermissions(string dbPath)
+    public void SetFilePermissions(string dbPath) => RestrictFileToCurrentUser(dbPath);
+
+    /// <summary>收紧单个敏感文件的 NTFS ACL（仅当前用户 + SYSTEM FullControl，移除继承）。</summary>
+    public static void RestrictFileToCurrentUser(string path)
     {
-        if (!OperatingSystem.IsWindows() || !File.Exists(dbPath))
+        if (!OperatingSystem.IsWindows() || !File.Exists(path))
             return;
 
         try
         {
-            var fileInfo = new FileInfo(dbPath);
+            var fileInfo = new FileInfo(path);
             var fileSecurity = fileInfo.GetAccessControl();
 
-            var currentUser = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
+            var currentUser = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            if (currentUser is null) return;
+
+            var localSystem = new System.Security.Principal.SecurityIdentifier(
+                System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
 
             fileSecurity.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            foreach (System.Security.AccessControl.FileSystemAccessRule existing in
+                     fileSecurity.GetAccessRules(includeExplicit: true, includeInherited: true,
+                         typeof(System.Security.Principal.SecurityIdentifier)))
+            {
+                fileSecurity.RemoveAccessRuleSpecific(existing);
+            }
 
-            var rule = new System.Security.AccessControl.FileSystemAccessRule(
+            fileSecurity.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
                 currentUser,
                 System.Security.AccessControl.FileSystemRights.FullControl,
-                System.Security.AccessControl.AccessControlType.Allow);
-            fileSecurity.AddAccessRule(rule);
+                System.Security.AccessControl.AccessControlType.Allow));
+            fileSecurity.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                localSystem,
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
 
             fileInfo.SetAccessControl(fileSecurity);
-            Log.Information("Set file permissions for {Path} to {User}", dbPath, currentUser);
+            Log.Debug("Restricted ACL for {Path} to current user and SYSTEM", path);
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Failed to set file permissions for {Path}", dbPath);
+            Log.Warning(ex, "Failed to restrict file permissions for {Path}", path);
         }
     }
 

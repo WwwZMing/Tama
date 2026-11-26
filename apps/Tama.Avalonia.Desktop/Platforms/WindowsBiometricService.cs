@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Tama.Core;
 using Tama.Core.Interfaces;
+using Tama.Services.Auth;
 
 namespace Tama.Avalonia.Desktop.Platforms;
 
@@ -35,6 +36,7 @@ public sealed class WindowsBiometricService : IBiometricService
         var key = RandomNumberGenerator.GetBytes(32);
         var protectedKey = Dpapi.Protect(key);
         File.WriteAllBytes(KeyFilePath, protectedKey);
+        DatabaseProtectionService.RestrictFileToCurrentUser(KeyFilePath);
         CryptographicOperations.ZeroMemory(key);
         Log.Information("Biometric AES key created (DPAPI-protected)");
     }
@@ -113,6 +115,7 @@ public sealed class WindowsBiometricService : IBiometricService
     {
         Directory.CreateDirectory(DataDir);
         File.WriteAllText(DataFilePath, encrypted);
+        DatabaseProtectionService.RestrictFileToCurrentUser(DataFilePath);
     }
 
     public string? GetEncryptedPassword() =>

@@ -28,6 +28,12 @@ public static class PlatformHooks
     /// <summary>由共享层在启动时登记：应用从后台切回前景时立即复核无操作超时。</summary>
     public static Action? AppResumed { get; set; }
 
+    /// <summary>
+    /// 平台级敏感剪贴板写入（Windows：附带排除剪贴板历史 Win+V 与云同步的格式标记）。
+    /// 返回 true 表示已完成写入；返回 false 或未注册时由共享层回退到 Avalonia 剪贴板。
+    /// </summary>
+    public static Func<string, bool>? CopySensitiveToClipboard { get; set; }
+
     public static void WindowChrome(TopLevel? topLevel)
     {
         if (topLevel is null) return;

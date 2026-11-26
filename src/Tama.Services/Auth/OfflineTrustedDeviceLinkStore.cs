@@ -148,6 +148,7 @@ public sealed class OfflineTrustedDeviceLinkStore
         var temp = _path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(file, JsonOptions));
         File.Move(temp, _path, overwrite: true);
+        DatabaseProtectionService.RestrictFileToCurrentUser(_path);
     }
 
     private static TrustedDeviceLink ToPublic(DeviceLinkRecord link)

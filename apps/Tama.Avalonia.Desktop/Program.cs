@@ -25,6 +25,9 @@ internal static class Program
             return 0;
         }
 
+        // 密码管理器：进程启动最早期就禁用 Windows 故障转储弹窗与 WER 快照
+        Win32ProcessHardening.Apply();
+
         // 主机必须在 Avalonia 起来之前建好：AppPaths.Initialize()（含旧目录迁移）与 Serilog
         // 都要求"任何文件读写之前"完成，而 XAML 加载本身就会读资源、写日志。
         var environment = AppHost.Build(services =>
@@ -33,6 +36,8 @@ internal static class Program
             PlatformHooks.ApplyWindowChrome = Win32WindowChrome.Apply;
             // 锁屏 / 休眠自动锁定：挂在主窗口 WndProc 上，休眠落盘前同步清密钥与连接池
             PlatformHooks.AttachSystemLockMonitor = Win32SessionMonitor.Attach;
+            // 敏感剪贴板写入：附带 Windows 排除剪贴板历史（Win+V）与云同步标记
+            PlatformHooks.CopySensitiveToClipboard = Win32ClipboardGuard.TryCopySensitiveText;
 
             // Windows 平台能力：DPAPI 保护的密钥 + Windows Hello 门禁
             services.AddSingleton<IBiometricService, WindowsBiometricService>();

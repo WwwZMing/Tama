@@ -16,25 +16,23 @@
   (document.head || document.documentElement).appendChild(script);
 
   window.addEventListener('message', async (e) => {
-    if (e.source !== window) return;
+    if (e.source !== window || e.origin !== window.location.origin) return;
     const d = e.data;
     if (!d || !d.__kg_req || !d.__kg_type) return;
 
     const requestId = d.__kg_req;
-    console.log(tag, 'bridge request:', d.__kg_type, d.__kg_payload ? Object.keys(d.__kg_payload) : null);
     try {
       const response = await chrome.runtime.sendMessage({
         type: d.__kg_type,
         payload: d.__kg_payload,
       });
-      console.log(tag, 'bridge response:', d.__kg_type, response && typeof response === 'object' ? (response.error ? 'ERROR ' + response.error : 'ok') : response);
-      window.postMessage({ __kg_resp: requestId, __kg_data: response }, '*');
+      window.postMessage({ __kg_resp: requestId, __kg_data: response }, window.location.origin);
     } catch (err) {
       console.error(tag, 'bridge error:', err);
       window.postMessage({
         __kg_resp: requestId,
         __kg_error: String(err?.message || err),
-      }, '*');
+      }, window.location.origin);
     }
   });
 })();

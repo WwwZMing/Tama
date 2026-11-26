@@ -61,12 +61,12 @@ public class BitwardenAccountService
             _dbKeyService.UseKey(key => account.EncryptSensitiveFields(key));   // 存回去之前必须重新加密
             await _db.SaveChangesAsync();
 
-            Console.WriteLine($"[Tama] Token refreshed for {account.Email}");
+            Serilog.Log.Information("Bitwarden token refreshed for account {AccountId}", accountId);
             return result.AccessToken;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Tama] Token refresh failed: {ex.Message}");
+            Serilog.Log.Warning(ex, "Bitwarden token refresh failed for account {AccountId}", accountId);
             return null;
         }
     }

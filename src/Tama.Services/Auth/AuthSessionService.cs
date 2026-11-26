@@ -340,6 +340,9 @@ public class AuthSessionService : IAuthSession
             await authDb.Database.EnsureCreatedAsync();
             var tEnsureAuth = sw.ElapsedMilliseconds - tScope - tEnsureVault;
 
+            DatabaseProtectionService.RestrictFileToCurrentUser(AppPaths.VaultDbPath);
+            DatabaseProtectionService.RestrictFileToCurrentUser(AppPaths.AuthDbPath);
+
             Log.Information("Database initialized (scope={Scope}ms ensureVault={Vault}ms ensureAuth={Auth}ms total={Total}ms)",
                 tScope, tEnsureVault, tEnsureAuth, sw.ElapsedMilliseconds);
         }

@@ -50,7 +50,7 @@ public static class AppHost
 
         Log.Logger = LogSetup.CreateLogger();
 
-        // 密码管理器：别让崩溃转储把进程内存写到磁盘
+        // 密码管理器：尽量禁止运行时生成崩溃转储（Windows WER/故障弹窗另在桌面头启动最早期由 Win32ProcessHardening 关闭）
         Environment.SetEnvironmentVariable("DOTNET_DbgEnableMiniDump", "0");
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
