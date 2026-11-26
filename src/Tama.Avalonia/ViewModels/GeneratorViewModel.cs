@@ -7,42 +7,30 @@ using Tama.Core.Contracts;
 namespace Tama.Avalonia.ViewModels;
 
 /// <summary>密码生成器：长度 + 字符集 + 强度评估。</summary>
-public partial class GeneratorViewModel : PageViewModel
+public partial class GeneratorViewModel(AppSession session, ShellAccessor shell, ClipboardService clipboard) : PageViewModel
 {
-    private readonly AppSession _session;
-    private readonly ShellAccessor _shell;
-    private readonly ClipboardService _clipboard;
-
-    public GeneratorViewModel(AppSession session, ShellAccessor shell, ClipboardService clipboard)
-    {
-        _session = session;
-        _shell = shell;
-        _clipboard = clipboard;
-    }
-
     /// <summary>Slider 的值是 double，直接用 double 存，避免每次绑定都做一次数值转换。</summary>
-    [ObservableProperty] private double _length = 20;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LengthText))]
+    private double _length = 20;
+
     [ObservableProperty] private bool _useUpper = true;
     [ObservableProperty] private bool _useLower = true;
     [ObservableProperty] private bool _useNumbers = true;
     [ObservableProperty] private bool _useSymbols = true;
     [ObservableProperty] private string _password = "";
     [ObservableProperty] private string _strengthLabel = "";
-    [ObservableProperty] private int _strengthScore;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStrong), nameof(IsMedium), nameof(IsWeak))]
+    private int _strengthScore;
 
     public string LengthText => $"{(int)Length} 位";
     public bool IsStrong => StrengthScore >= 75;
     public bool IsMedium => StrengthScore >= 45 && StrengthScore < 75;
     public bool IsWeak => StrengthScore < 45;
 
-    partial void OnStrengthScoreChanged(int value)
-    {
-        OnPropertyChanged(nameof(IsStrong));
-        OnPropertyChanged(nameof(IsMedium));
-        OnPropertyChanged(nameof(IsWeak));
-    }
-
-    private IPasswordApi Passwords => _session.Services.GetRequiredService<IPasswordApi>();
+    private IPasswordApi Passwords => session.Services.GetRequiredService<IPasswordApi>();
 
     public override Task OnActivatedAsync()
     {
@@ -50,11 +38,7 @@ public partial class GeneratorViewModel : PageViewModel
         return Task.CompletedTask;
     }
 
-    partial void OnLengthChanged(double value)
-    {
-        OnPropertyChanged(nameof(LengthText));
-        Generate();
-    }
+    partial void OnLengthChanged(double value) => Generate();
     partial void OnUseUpperChanged(bool value) => Generate();
     partial void OnUseLowerChanged(bool value) => Generate();
     partial void OnUseNumbersChanged(bool value) => Generate();
@@ -95,7 +79,7 @@ public partial class GeneratorViewModel : PageViewModel
     private async Task CopyAsync()
     {
         if (string.IsNullOrEmpty(Password)) return;
-        await _clipboard.CopyAsync(Password);
-        _shell.Shell.Toast("密码已复制（30 秒后自动清空）", ToastKind.Success);
+        await clipboard.CopyAsync(Password);
+        shell.Shell.Toast("密码已复制（30 秒后自动清空）", ToastKind.Success);
     }
 }

@@ -477,7 +477,6 @@ public class CipherService : IVaultApi
     ///
     /// **刻意不导出通行密钥私钥**：那是一条独立的导入/导出通道（通行密钥页），
     /// 把私钥再抄进这份明文备份只会让泄露面变大，不会让还原更完整。
-    /// </summary>
     /// <summary>
     /// 只产导出内容、**不落盘**（宿主自己决定保存位置：Android 上 <c>~/Downloads</c> 不可写）。
     /// </summary>
@@ -501,50 +500,8 @@ public class CipherService : IVaultApi
     }
 
     /// <summary>
-    /// 导出文件的落盘目录：<c>$HOME/Downloads</c> → <c>$HOME</c> → 数据目录下的 <c>exports/</c>（一定可写）。
-    ///
-    /// 三个细节都是踩出来的：
-    ///   1. **HOME 环境变量优先**：Linux/macOS 的家目录就是它，单测也用它做重定向
-    ///      （<c>VaultRoundTripTests</c> 设 HOME 后断言路径前缀）。Windows 上 HOME 一般不设，
-    ///      自然会退到 <c>SpecialFolder.UserProfile</c>。
-    ///   2. **UserProfile 可能是空串**：Android 上就是这样，<c>Path.Combine("", "Downloads")</c>
-    ///      会变成相对路径，写盘直接 Access denied —— 这就是手机上"导出报错"的根因。
-    ///   3. 都不行时退回 <c>AppPaths.DataDir/exports</c>：数据目录一定可写，至少不会抛异常。
-    /// </summary>
-    private static string ResolveExportDir()
-    {
-        var home = Environment.GetEnvironmentVariable("HOME");
-        if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        if (!string.IsNullOrEmpty(home))
-        {
-            var downloads = Path.Combine(home, "Downloads");
-            if (Directory.Exists(downloads)) return downloads;
-            if (Directory.Exists(home)) return home;
-        }
-
-        var fallback = Path.Combine(AppPaths.DataDir, "exports");
-        Directory.CreateDirectory(fallback);
-        return fallback;
-    }
-
-    public Task<VaultExportResponse> Export()
-    {
-        var file = BuildExportFile();
-        var payload = JsonSerializer.Serialize(file, TamaVaultJson.WriteOptions);
-
-        var dir = ResolveExportDir();
-        var fileName = $"tama-export-{DateTime.Now:yyyyMMdd-HHmmss}.json";
-        var fullPath = Path.Combine(dir, fileName);
-        File.WriteAllText(fullPath, payload);
-
-        Log.Information("Vault exported {Count} items to {Path}", file.Count, fullPath);
-        return Task.FromResult(new VaultExportResponse(fullPath, file.Count));
-    }
-
-    /// <summary>
     /// 构建导出内容（纯函数，**不落盘**）。抽出来是为了能被单测直接驱动——
-    /// 测「导出 → 导入」往返不能真往用户的 ~/Downloads 里写文件。
+    /// 测「导出 → 导入」往返不需要操作磁盘文件。
     /// </summary>
     public TamaVaultFile BuildExportFile()
     {
@@ -639,30 +596,7 @@ public class CipherService : IVaultApi
     // === 导出：Bitwarden 格式（给官网「导入数据」用）===
 
     /// <summary>
-    /// 导出为 Bitwarden 的**未加密个人保险库 JSON**，写到下载目录。
-    ///
-    /// 与 <see cref="Export"/>（tama-json）的区别：那个是 Tama 自己的备份、能无损导回；
-    /// 这个是**单向投递**给 Bitwarden 的格式——Bitwarden 侧装不下的东西（通行密钥、标签、
-    /// 地址多段拆分）会丢，那是格式本身的限制。
-    /// </summary>
-    public Task<VaultExportResponse> ExportBitwarden()
-    {
-        var file = BuildBitwardenExport();
-        var payload = JsonSerializer.Serialize(file, BitwardenVaultJson.WriteOptions);
-
-        var dir = ResolveExportDir();
-        var fileName = $"tama-to-bitwarden-{DateTime.Now:yyyyMMdd-HHmmss}.json";
-        var fullPath = Path.Combine(dir, fileName);
-        File.WriteAllText(fullPath, payload);
-
-        Log.Information("Vault exported for Bitwarden: {Count} items, {Folders} folders to {Path}",
-            file.Items.Count, file.Folders.Count, fullPath);
-        return Task.FromResult(new VaultExportResponse(fullPath, file.Items.Count));
-    }
-
-    /// <summary>
-    /// 构建 Bitwarden 格式的导出内容（纯函数，**不落盘**）——单测据此驱动，
-    /// 不必真往用户的 ~/Downloads 里写文件。格式细节与踩坑记录见 <see cref="BitwardenVaultFile"/>。
+    /// 构建 Bitwarden 格式的导出内容（纯函数，**不落盘**）——格式细节与踩坑记录见 <see cref="BitwardenVaultFile"/>。
     /// </summary>
     public BitwardenVaultFile BuildBitwardenExport()
     {

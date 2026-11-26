@@ -1,10 +1,9 @@
 namespace Tama.Core.Interfaces;
 
 /// <summary>
-/// 平台生物识别服务抽象：MAUI Android 用 AndroidKeyStore + BiometricHelper 实现，
-/// MAUI Windows 用 DPAPI + Windows Hello（WindowsBiometricService），
-/// 浏览器模式用 NullBiometricService 降级（返回不可用）。
-/// 前端（Blazor 页面）直接注入本接口调用，不再依赖 WebView 注入对象，也没有 DTO 包装。
+/// 平台生物识别服务抽象：Android 用 AndroidKeyStore + BiometricPrompt 实现，
+/// Windows 用 DPAPI + Windows Hello（WindowsBiometricService），
+/// 无平台实现时由 NullBiometricService 降级（返回不可用）。
 /// </summary>
 public interface IBiometricService
 {

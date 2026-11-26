@@ -144,7 +144,6 @@ public class AppPathsMigrationTests : IDisposable
         Assert.StartsWith(AppPaths.DataDir, AppPaths.ThemeModePath);
         Assert.StartsWith(AppPaths.DataDir, AppPaths.BridgePortPath);
         Assert.StartsWith(AppPaths.DataDir, AppPaths.LogDir);
-        Assert.StartsWith(AppPaths.DataDir, AppPaths.DataProtectionKeysDir);
 
         Assert.DoesNotContain("Keyguard", AppPaths.DataDir, StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith("tama.db", AppPaths.VaultDbPath, StringComparison.Ordinal);

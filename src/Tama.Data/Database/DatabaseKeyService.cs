@@ -21,7 +21,7 @@ public sealed class DatabaseKeyService : IDisposable
     private const int KeyLength = 32;
 
     private ProtectedKeySlot? _slot;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     /// <summary>密钥是否已解锁（主密码/生物识别/恢复流程已载入根密钥）</summary>

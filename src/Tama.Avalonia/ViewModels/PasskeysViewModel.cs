@@ -8,17 +8,9 @@ using Tama.Core.Contracts;
 namespace Tama.Avalonia.ViewModels;
 
 /// <summary>通行密钥列表的一行（命令挂在行上，XAML 不用跨层强转 DataContext）。</summary>
-public partial class PasskeyRow : ObservableObject
+public partial class PasskeyRow(PasskeyEntryDto dto, PasskeysViewModel owner) : ObservableObject
 {
-    private readonly PasskeysViewModel _owner;
-
-    public PasskeyRow(PasskeyEntryDto dto, PasskeysViewModel owner)
-    {
-        Dto = dto;
-        _owner = owner;
-    }
-
-    public PasskeyEntryDto Dto { get; }
+    public PasskeyEntryDto Dto { get; } = dto;
     public string CredentialId => Dto.CredentialId;
     public string RpId => Dto.RpId;
     public string? UserName => Dto.UserName;
@@ -31,10 +23,10 @@ public partial class PasskeyRow : ObservableObject
     public string Detail => string.IsNullOrWhiteSpace(UserName) ? $"计数器 {Dto.Counter}" : $"{UserName} · 计数器 {Dto.Counter}";
 
     [RelayCommand]
-    private Task Adopt() => _owner.AdoptAsync(this);
+    private Task Adopt() => owner.AdoptAsync(this);
 
     [RelayCommand]
-    private Task Delete() => _owner.DeleteAsync(this);
+    private Task Delete() => owner.DeleteAsync(this);
 }
 
 /// <summary>
@@ -44,25 +36,14 @@ public partial class PasskeyRow : ObservableObject
 /// （标签写"未启用（云端）"，给的是「启用」按钮而不是删除）；本机可用的那些才能删。
 /// 创建入口不在这个页面——通行密钥由**网站**发起（navigator.credentials.create → 浏览器扩展）。
 /// </summary>
-public partial class PasskeysViewModel : PageViewModel
+public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, DialogService dialogs) : PageViewModel
 {
-    private readonly AppSession _session;
-    private readonly ShellAccessor _shell;
-    private readonly DialogService _dialogs;
-
-    public PasskeysViewModel(AppSession session, ShellAccessor shell, DialogService dialogs)
-    {
-        _session = session;
-        _shell = shell;
-        _dialogs = dialogs;
-    }
-
-    public ObservableCollection<PasskeyRow> Entries { get; } = new();
+    public ObservableCollection<PasskeyRow> Entries { get; } = [];
 
     [ObservableProperty] private bool _isAvailable;
     [ObservableProperty] private bool _isEmpty;
 
-    private IPasskeyApi Passkeys => _session.Services.GetRequiredService<IPasskeyApi>();
+    private IPasskeyApi Passkeys => session.Services.GetRequiredService<IPasskeyApi>();
 
     public override Task OnActivatedAsync() => RefreshAsync();
 
@@ -87,7 +68,7 @@ public partial class PasskeysViewModel : PageViewModel
     [RelayCommand]
     private async Task ImportJsonAsync()
     {
-        var file = await _dialogs.PickFileAsync("选择 Bitwarden 未加密导出（.json）", "*.json");
+        var file = await dialogs.PickFileAsync("选择 Bitwarden 未加密导出（.json）", "*.json");
         if (file is null) return;
 
         try
@@ -135,7 +116,7 @@ public partial class PasskeysViewModel : PageViewModel
     public async Task DeleteAsync(PasskeyRow? row)
     {
         if (row is null) return;
-        var confirmed = await _dialogs.ConfirmAsync("删除通行密钥",
+        var confirmed = await dialogs.ConfirmAsync("删除通行密钥",
             $"删除「{row.RpId}」这一枚本机凭据？云端那一份不受影响。");
         if (!confirmed) return;
 
@@ -143,7 +124,7 @@ public partial class PasskeysViewModel : PageViewModel
         {
             await Passkeys.Delete(row.CredentialId);
             await RefreshAsync();
-            _shell.Shell.Toast("已删除", ToastKind.Success);
+            shell.Shell.Toast("已删除", ToastKind.Success);
         }
         catch (Exception ex)
         {
@@ -155,6 +136,6 @@ public partial class PasskeysViewModel : PageViewModel
     {
         var text = $"新增 {result.Imported} · 已存在 {result.Skipped} · 失败 {result.Failed}";
         if (result.Warnings.Count > 0) Error = string.Join("；", result.Warnings);
-        _shell.Shell.Toast(text);
+        shell.Shell.Toast(text);
     }
 }

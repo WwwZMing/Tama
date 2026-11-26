@@ -14,20 +14,34 @@ namespace Tama.Avalonia.ViewModels;
 /// 撞库检测要联网（HIBP k-anonymity），慢的时候界面必须看得出来"正在算"——
 /// 那不是卡死，是这个页面本来就要等几秒。
 /// </summary>
-public partial class WatchtowerViewModel : PageViewModel
+public partial class WatchtowerViewModel(AppSession session) : PageViewModel
 {
-    private readonly AppSession _session;
+    public ObservableCollection<SecurityIssueDto> Issues { get; } = [];
 
-    public WatchtowerViewModel(AppSession session) => _session = session;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScoreText), nameof(ScoreProgress), nameof(IsScoreOk), nameof(IsScoreWarn), nameof(IsScoreDanger), nameof(ScoreCaption))]
+    private double _score;
 
-    public ObservableCollection<SecurityIssueDto> Issues { get; } = new();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScoreText), nameof(ScoreProgress), nameof(IsScoreOk), nameof(IsScoreWarn), nameof(IsScoreDanger), nameof(ScoreCaption), nameof(TotalSummaryText), nameof(ShowNoIssues))]
+    private bool _isLoaded;
 
-    [ObservableProperty] private double _score;
-    [ObservableProperty] private bool _isLoaded;
-    [ObservableProperty] private int _totalItems;
-    [ObservableProperty] private int _weak;
-    [ObservableProperty] private int _reused;
-    [ObservableProperty] private int _breached;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalSummaryText))]
+    private int _totalItems;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWeak), nameof(NoWeak))]
+    private int _weak;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReused), nameof(NoReused))]
+    private int _reused;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBreached), nameof(NoBreached))]
+    private int _breached;
+
     [ObservableProperty] private int _no2Fa;
     [ObservableProperty] private int _unsecure;
 
@@ -57,45 +71,7 @@ public partial class WatchtowerViewModel : PageViewModel
         _ => "风险较高，建议尽快处理",
     };
 
-    partial void OnScoreChanged(double value)
-    {
-        OnPropertyChanged(nameof(ScoreText));
-        OnPropertyChanged(nameof(ScoreProgress));
-        OnPropertyChanged(nameof(IsScoreOk));
-        OnPropertyChanged(nameof(IsScoreWarn));
-        OnPropertyChanged(nameof(IsScoreDanger));
-        OnPropertyChanged(nameof(ScoreCaption));
-    }
-
-    partial void OnIsLoadedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ScoreText));
-        OnPropertyChanged(nameof(ScoreProgress));
-        OnPropertyChanged(nameof(IsScoreOk));
-        OnPropertyChanged(nameof(IsScoreWarn));
-        OnPropertyChanged(nameof(IsScoreDanger));
-        OnPropertyChanged(nameof(ScoreCaption));
-        OnPropertyChanged(nameof(TotalSummaryText));
-    }
-
-    partial void OnTotalItemsChanged(int value) => OnPropertyChanged(nameof(TotalSummaryText));
-    partial void OnBreachedChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasBreached));
-        OnPropertyChanged(nameof(NoBreached));
-    }
-    partial void OnWeakChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasWeak));
-        OnPropertyChanged(nameof(NoWeak));
-    }
-    partial void OnReusedChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasReused));
-        OnPropertyChanged(nameof(NoReused));
-    }
-
-    private IWatchtowerApi Watchtower => _session.Services.GetRequiredService<IWatchtowerApi>();
+    private IWatchtowerApi Watchtower => session.Services.GetRequiredService<IWatchtowerApi>();
 
     public override Task OnActivatedAsync() => RefreshAsync();
 

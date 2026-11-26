@@ -8,7 +8,7 @@ namespace Tama.Avalonia.Services;
 /// </summary>
 public static class AppDeepLinkRouter
 {
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static Action<string>? _handler;
     private static string? _pendingUri;
 

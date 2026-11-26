@@ -16,8 +16,7 @@ namespace Tama.Avalonia;
 ///
 /// 为什么 UI 自己管作用域：领域服务是 Scoped（DbContext 挂在上面），而 Avalonia 应用是**一个
 /// 长活进程**——从根容器直接取 Scoped 必然共享同一个 DbContext 且永远释放不掉。
-/// 这里给"一个 UI 会话"配一个作用域，锁定/解锁时重建，语义与 Blazor 的"一个电路一个作用域"
-/// 相同（也是既有宿主的行为，不是新发明的规矩）。
+/// 这里给"一个 UI 会话"配一个作用域，锁定/解锁时重建。
 /// </summary>
 public sealed class AppEnvironment : IDisposable
 {
@@ -73,7 +72,7 @@ public static class AppHost
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
 
-        // 领域服务 / 契约接口 / 扩展桥：与 MAUI、Blazor Server 宿主共用同一份注册
+        // 领域服务 / 契约接口 / 扩展桥：Desktop 与 Android 宿主共用同一份注册
         builder.Services.AddTamaServices();
 #if DEBUG
         builder.Services.AddTamaDataStores(msg => Log.Debug("EFCore: {Message}", msg));
@@ -188,7 +187,7 @@ public static class AvaloniaServiceCollectionExtensions
         services.AddSingleton<AutofillRequest>();
 
         // 页面按导航创建；Scoped 依赖（DbContext 等）从 AppSession 的作用域取
-        services.AddTransient<UnlockViewModel>();
+        // （UnlockViewModel 由 ShellViewModel 直接持有和构造，不经容器解析）
         services.AddTransient<VaultViewModel>();
         services.AddTransient<GeneratorViewModel>();
         services.AddTransient<WatchtowerViewModel>();

@@ -18,8 +18,6 @@
                         <GradientStop Color="#127C3AED" Offset="0.34" />
                         <GradientStop Color="#000D0E14" Offset="0.72" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaSidebarBrush" Color="#13151F" />
-                    <SolidColorBrush x:Key="TamaSurfaceBrush" Color="#161822" />
                     <SolidColorBrush x:Key="TamaCardBrush" Color="#161822" />
                     <SolidColorBrush x:Key="TamaGroupedBrush" Color="#161822" />
                     <SolidColorBrush x:Key="TamaInsetBrush" Color="#1B1E2B" />
@@ -30,7 +28,6 @@
                     <SolidColorBrush x:Key="TamaBorderBrush" Color="#242838" />
                     <SolidColorBrush x:Key="TamaHairlineBrush" Color="#18FFFFFF" />
                     <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#16FFFFFF" />
-                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#1EFFFFFF" />
 
                     <SolidColorBrush x:Key="TamaTextBrush" Color="#F1F2F7" />
                     <SolidColorBrush x:Key="TamaMutedBrush" Color="#9498AD" />
@@ -50,14 +47,7 @@
                     <SolidColorBrush x:Key="TamaWarnSoftBrush" Color="#22FBBF24" />
                     <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#28F87171" />
 
-                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F20D0E14" />
-                    <LinearGradientBrush x:Key="TamaHeaderFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#F20D0E14" Offset="0" />
-                        <GradientStop Color="#000D0E14" Offset="1" />
-                    </LinearGradientBrush>
-
                     <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#CC13151F" />
-                    <SolidColorBrush x:Key="TamaBarBrush" Color="#EB141621" />
                     <LinearGradientBrush x:Key="TamaStaticGlassBrush" StartPoint="0%,0%" EndPoint="0%,100%">
                         <GradientStop Color="#F2161926" Offset="0" />
                         <GradientStop Color="#E811131C" Offset="1" />
@@ -79,8 +69,6 @@
                         <GradientStop Color="#0E8B5CF6" Offset="0.34" />
                         <GradientStop Color="#00F4F5FA" Offset="0.72" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaSidebarBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="TamaSurfaceBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaCardBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaGroupedBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaInsetBrush" Color="#F2F3F8" />
@@ -91,7 +79,6 @@
                     <SolidColorBrush x:Key="TamaBorderBrush" Color="#E4E6F0" />
                     <SolidColorBrush x:Key="TamaHairlineBrush" Color="#14101828" />
                     <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#12101828" />
-                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#E6FFFFFF" />
 
                     <SolidColorBrush x:Key="TamaTextBrush" Color="#141622" />
                     <SolidColorBrush x:Key="TamaMutedBrush" Color="#64687D" />
@@ -111,14 +98,7 @@
                     <SolidColorBrush x:Key="TamaWarnSoftBrush" Color="#1AB45309" />
                     <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#18DC2626" />
 
-                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F2F4F5FA" />
-                    <LinearGradientBrush x:Key="TamaHeaderFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#F2F4F5FA" Offset="0" />
-                        <GradientStop Color="#00F4F5FA" Offset="1" />
-                    </LinearGradientBrush>
-
                     <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#D9FFFFFF" />
-                    <SolidColorBrush x:Key="TamaBarBrush" Color="#F2FFFFFF" />
                     <LinearGradientBrush x:Key="TamaStaticGlassBrush" StartPoint="0%,0%" EndPoint="0%,100%">
                         <GradientStop Color="#FCFFFFFF" Offset="0" />
                         <GradientStop Color="#F2F8F9FD" Offset="1" />
@@ -295,10 +275,6 @@
         <Setter Property="BoxShadow" Value="{DynamicResource TamaSidebarShadow}" />
     </Style>
 
-    <Style Selector="Border.topbar">
-        <Setter Property="Background" Value="{DynamicResource TamaBarBrush}" />
-    </Style>
-
     <Style Selector="Border.bottombar">
         <Setter Property="Background" Value="{DynamicResource TamaStaticGlassBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource TamaGlassEdgeBrush}" />
@@ -320,10 +296,6 @@
     </Style>
 
     <Style Selector="Window.mica Border.sidebar">
-        <Setter Property="Background" Value="{DynamicResource TamaGlassSurfaceBrush}" />
-    </Style>
-
-    <Style Selector="Window.mica Border.topbar">
         <Setter Property="Background" Value="{DynamicResource TamaGlassSurfaceBrush}" />
     </Style>
 
@@ -474,13 +446,6 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Bottom" />
         <Setter Property="Margin" Value="0" />
-    </Style>
-
-    <!-- 行内状态标签 -->
-    <Style Selector="Border.tag">
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="7,2" />
-        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <!-- ==================== 分段选项卡 ==================== -->

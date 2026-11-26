@@ -17,7 +17,7 @@ public sealed class AutofillRequest
 {
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(30);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private string? _pending;
     private DateTime _pushedAtUtc;
 

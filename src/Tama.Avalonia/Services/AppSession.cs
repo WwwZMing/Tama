@@ -11,18 +11,11 @@ namespace Tama.Avalonia.Services;
 /// 会话作用域始终存在（解锁前也有），这样解锁页可以直接用 <c>IAuthApi</c>，
 /// 不需要为"登录前"再造第二套解析路径。
 /// </summary>
-public sealed class AppSession : IDisposable
+public sealed class AppSession(IServiceProvider root) : IDisposable
 {
-    private readonly IServiceProvider _root;
-    private readonly object _gate = new();
-    private IServiceScope _scope;
+    private readonly Lock _gate = new();
+    private IServiceScope _scope = root.CreateScope();
     private bool _disposed;
-
-    public AppSession(IServiceProvider root)
-    {
-        _root = root;
-        _scope = root.CreateScope();
-    }
 
     /// <summary>当前会话作用域。**页面一律从这里解析 Scoped 服务**，别用根容器。</summary>
     public IServiceProvider Services => _scope.ServiceProvider;
@@ -35,10 +28,10 @@ public sealed class AppSession : IDisposable
         {
             if (_disposed) return;
             old = _scope;
-            _scope = _root.CreateScope();
+            _scope = root.CreateScope();
         }
 
-        try { _root.GetRequiredService<IAuthSession>().Lock(); }
+        try { root.GetRequiredService<IAuthSession>().Lock(); }
         finally { old.Dispose(); }
     }
 

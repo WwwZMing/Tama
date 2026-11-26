@@ -18,12 +18,8 @@ namespace Tama.Avalonia.Services;
 ///   · 两条路径（桌面窗口 / 移动浮层）意味着两套布局、两种关闭语义，迟早走样。
 /// 统一成浮层之后，桌面与安卓是同一份代码、同一套样式，也不需要把主窗口引用传进来。
 /// </summary>
-public sealed class DialogService
+public sealed class DialogService(ShellAccessor shellAccessor)
 {
-    private readonly ShellAccessor _shellAccessor;
-
-    public DialogService(ShellAccessor shellAccessor) => _shellAccessor = shellAccessor;
-
     /// <summary>TopLevel（剪贴板与文件选择器要用）。由 App 在视图建好后接上。</summary>
     public Func<TopLevel?>? TopLevelProvider { get; set; }
 
@@ -45,7 +41,7 @@ public sealed class DialogService
         });
 
         var card = Card(body);
-        var shell = _shellAccessor.Shell;
+        var shell = shellAccessor.Shell;
 
         cancelButton.Click += (_, _) => shell.CloseOverlay();
         okButton.Click += (_, _) => { result = true; shell.CloseOverlay(); };
@@ -74,7 +70,7 @@ public sealed class DialogService
         });
 
         var card = Card(body);
-        var shell = _shellAccessor.Shell;
+        var shell = shellAccessor.Shell;
 
         void Accept()
         {
@@ -114,7 +110,7 @@ public sealed class DialogService
             // MIME 类型 —— 只给 Patterns 的话选择器会显示成空的，用户以为"选不了文件"（实测踩过）。
             FileTypeFilter = patterns.Length == 0
                 ? null
-                : new[] { new FilePickerFileType(title) { Patterns = patterns, MimeTypes = new[] { "*/*" } } },
+                : [new FilePickerFileType(title) { Patterns = patterns, MimeTypes = ["*/*"] }],
         });
 
         if (files.Count == 0) return null;
@@ -146,14 +142,14 @@ public sealed class DialogService
             DefaultExtension = string.Equals(Path.GetExtension(suggestedName), "." + extension,
                 StringComparison.OrdinalIgnoreCase) ? null : extension,
             ShowOverwritePrompt = true,
-            FileTypeChoices = new[]
-            {
+            FileTypeChoices =
+            [
                 new FilePickerFileType(fileTypeName)
                 {
-                    Patterns = new[] { $"*.{extension}" },
-                    MimeTypes = new[] { mimeType },
+                    Patterns = [$"*.{extension}"],
+                    MimeTypes = [mimeType],
                 },
-            },
+            ],
         });
 
         if (file is null) return null;
@@ -170,7 +166,7 @@ public sealed class DialogService
     /// 返回的 Task 在浮层被关闭时完成；关掉之后要做什么由调用方决定。
     /// </summary>
     public Task ShowOverlayAsync(Control content, bool canDismiss = true)
-        => _shellAccessor.Shell.ShowOverlayAsync(Card(content), canDismiss);
+        => shellAccessor.Shell.ShowOverlayAsync(Card(content), canDismiss);
 
     /// <summary>文件夹管理浮层（新建 / 就地改名 / 删除）。关掉后调用方自行刷新列表。</summary>
     public async Task ManageFoldersAsync(IFolderApi folders)
@@ -178,7 +174,7 @@ public sealed class DialogService
         var vm = new FolderManagerViewModel(folders);
         var view = new Views.FolderManagerView { DataContext = vm };
 
-        var shell = _shellAccessor.Shell;
+        var shell = shellAccessor.Shell;
         vm.CloseRequested += shell.CloseOverlay;
 
         await vm.LoadAsync();

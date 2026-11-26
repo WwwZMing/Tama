@@ -9,8 +9,7 @@
              x:DataType="vm:VaultViewModel">
 
     <UserControl.Resources>
-        <cv:TopInsetConverter x:Key="TopInset" />
-        <cv:MobileListInsetConverter x:Key="MobileInset" />
+        <cv:CompactListPaddingConverter x:Key="CompactListPadding" />
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,*,Auto">
@@ -111,12 +110,8 @@
 
             <ListBox Classes="tama" ItemsSource="{Binding Rows}"
                      SelectedItem="{Binding SelectedRow}"
-                     IsVisible="{Binding !IsEmpty}">
-                <ListBox.Padding>
-                    <MultiBinding Converter="{StaticResource MobileInset}">
-                        <Binding Path="IsCompact" FallbackValue="False" />
-                    </MultiBinding>
-                </ListBox.Padding>
+                     IsVisible="{Binding !IsEmpty}"
+                     Padding="{Binding IsCompact, Converter={StaticResource CompactListPadding}, FallbackValue='0,2,0,8'}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:CipherRow">
                             <StackPanel>

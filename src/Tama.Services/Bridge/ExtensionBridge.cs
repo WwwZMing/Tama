@@ -7,8 +7,7 @@ namespace Tama.Services.Bridge;
 /// <summary>
 /// 浏览器扩展 native-host 的 JSON 协议入口——**全解决方案唯一的字符串 JSON 边界**。
 ///
-/// 链路：扩展（MV3）→ native messaging → Tama.NativeHost → 127.0.0.1 /api/bridge
-///       （MAUI 宿主由 LocalBridgeServer 提供，Blazor Server 宿主由 BridgeController 提供）→ 本类。
+/// 链路：扩展（MV3）→ native messaging → Tama.NativeHost → 127.0.0.1 /api/bridge（LocalBridgeServer）→ 本类。
 ///
 /// 设计约束（2026-09 重构）：
 ///   • 方法白名单与扩展自身的 allowlist 一致（extensions/tama-webauthn/background.js:6）——

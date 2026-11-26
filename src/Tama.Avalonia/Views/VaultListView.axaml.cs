@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 using Tama.Avalonia.ViewModels;
 
@@ -15,7 +14,7 @@ public partial class VaultListView : UserControl
     private Point _pressedAt;
     private bool _wasExpandedOnPress;
 
-    public VaultListView() => AvaloniaXamlLoader.Load(this);
+    public VaultListView() => InitializeComponent();
 
     /// <summary>
     /// 整行点击 = 展开 / 收起（窄屏手风琴）。

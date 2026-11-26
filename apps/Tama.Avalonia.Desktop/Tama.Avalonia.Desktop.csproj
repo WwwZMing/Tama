@@ -11,14 +11,10 @@
     <OutputType>WinExe</OutputType>
     <!-- 带 Windows TFM：Windows Hello（UserConsentVerifier）与 WinRT 互操作需要它 -->
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
     <RootNamespace>Tama.Avalonia.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\src\Tama.Avalonia\Assets\appicon.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>

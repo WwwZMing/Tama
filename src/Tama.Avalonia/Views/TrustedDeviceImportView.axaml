@@ -83,7 +83,6 @@
                                  Text="{Binding TrustedDeviceImportPairingCode}"
                                  FontFamily="Consolas,monospace"
                                  MaxLength="19"
-                                 GotFocus="OnCodeFieldGotFocus"
                                  PlaceholderText="XXXX-XXXX-XXXX-XXXX" />
                     </StackPanel>
 

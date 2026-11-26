@@ -71,9 +71,7 @@ public static class AppPaths
 
     /// <summary>
     /// 解锁页"自动弹系统验证"开关（内容为 <c>off</c> 表示关闭；文件不存在 = 开启）。
-    ///
-    /// Blazor 版把这个偏好放在 localStorage（<c>tama-auto-bio</c>），Avalonia 没有 JS 层，
-    /// 就按同一套"一个偏好一个文件"的约定落在数据目录。
+    /// 按"一个偏好一个文件"的约定落在数据目录，确保解锁前即可读取。
     /// </summary>
     public static string AutoBioPath => Path.Combine(DataDir, "auto-bio.txt");
 
@@ -93,7 +91,6 @@ public static class AppPaths
     /// </summary>
     public static string DeviceIdPath => Path.Combine(DataDir, "device.id");
     public static string LogDir => Path.Combine(DataDir, "logs");
-    public static string DataProtectionKeysDir => Path.Combine(DataDir, "dpkeys");
 
     /// <summary>迁移结果，供宿主记日志（Core 不依赖 Serilog，不在这里打日志）。</summary>
     public enum Migration
@@ -193,7 +190,8 @@ public static class AppPaths
 
     private static void RenameDbFiles(string dir, string from, string to)
     {
-        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        ReadOnlySpan<string> suffixes = ["", "-wal", "-shm"];
+        foreach (var suffix in suffixes)
         {
             var src = Path.Combine(dir, from + suffix);
             if (!File.Exists(src)) continue;

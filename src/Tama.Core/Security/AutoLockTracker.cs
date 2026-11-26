@@ -15,7 +15,7 @@ public sealed class AutoLockTracker
     public static readonly int[] AllowedPresets = [1, 5, 15, 30, 0];
 
     private readonly Func<DateTimeOffset> _clock;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private DateTimeOffset _lastActivityAt;
 
     public AutoLockTracker(Func<DateTimeOffset>? clock = null)

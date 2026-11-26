@@ -19,12 +19,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Tama.Services;
 
 /// <summary>
-/// 领域服务的 DI 注册——三个可执行宿主（MAUI / Blazor Server / NativeHost 不需要）
-/// 共用这一份，避免同 30 行在两处各写一遍然后慢慢走样。
+/// 领域服务的 DI 注册——Desktop 与 Android 宿主共用这一份（NativeHost 不需要）。
 ///
 /// 宿主自己负责的部分：
 ///   • 平台能力：<see cref="IBiometricService"/>、<see cref="IPasskeyPlatformService"/>（Windows Hello / Android / Null 降级）
-///   • 后台 Worker（<c>SyncWorker</c>）与宿主专属服务（<c>LocalBridgeServer</c>、<c>ShellLoading</c>、IHostIntegration）
+///   • 后台 Worker（<c>SyncWorker</c>）与桌面专属服务（<c>LocalBridgeServer</c>）
 ///     —— ⚠ **每个 UI 宿主**（桌面 / Android）都**必须** <c>AddHostedService&lt;SyncWorker&gt;()</c>：
 ///     它是离线写入队列唯一的消费者，漏注册的那个宿主里，离线改的东西永远推不上去
 ///   • 数据目录初始化：启动时先调 <see cref="AppPaths.Initialize"/>（内含旧目录迁移）

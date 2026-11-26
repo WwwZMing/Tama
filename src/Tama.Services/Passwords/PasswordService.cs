@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Tama.Core.Contracts;
 
@@ -8,32 +9,45 @@ public class PasswordService : IPasswordApi
 {
     public PasswordStrengthResponse Strength(string password)
     {
-        int score = 0;
-        var suggestions = new List<string>();
+        var score = password.Length switch
+        {
+            >= 20 => 40,
+            >= 12 => 25,
+            >= 8 => 15,
+            _ => 0,
+        };
 
-        if (password.Length >= 20) score += 40;
-        else if (password.Length >= 12) score += 25;
-        else if (password.Length >= 8) score += 15;
-
+        List<string> suggestions = [];
         if (password.Length < 12) suggestions.Add("Use 12+ characters");
-        if (System.Text.RegularExpressions.Regex.IsMatch(password, "[A-Z]")) score += 15;
-        else suggestions.Add("Add uppercase letters");
-        if (System.Text.RegularExpressions.Regex.IsMatch(password, "[a-z]")) score += 15;
-        else suggestions.Add("Add lowercase letters");
-        if (System.Text.RegularExpressions.Regex.IsMatch(password, "[0-9]")) score += 15;
-        else suggestions.Add("Add numbers");
-        if (System.Text.RegularExpressions.Regex.IsMatch(password, "[^A-Za-z0-9]")) score += 15;
-        else suggestions.Add("Add special characters");
+
+        bool hasUpper = false, hasLower = false, hasDigit = false, hasSpecial = false;
+        foreach (var ch in password)
+        {
+            if (char.IsAsciiLetterUpper(ch)) hasUpper = true;
+            else if (char.IsAsciiLetterLower(ch)) hasLower = true;
+            else if (char.IsAsciiDigit(ch)) hasDigit = true;
+            else hasSpecial = true;
+        }
+
+        if (hasUpper) score += 15; else suggestions.Add("Add uppercase letters");
+        if (hasLower) score += 15; else suggestions.Add("Add lowercase letters");
+        if (hasDigit) score += 15; else suggestions.Add("Add numbers");
+        if (hasSpecial) score += 15; else suggestions.Add("Add special characters");
         if (new HashSet<char>(password).Count >= 10) score += 10;
 
-        var label = score >= 80 ? "Strong" : score >= 50 ? "Fair" : "Weak";
+        var label = score switch
+        {
+            >= 80 => "Strong",
+            >= 50 => "Fair",
+            _ => "Weak",
+        };
         return new PasswordStrengthResponse(score, label, suggestions);
     }
 
     public PasswordGenerateResponse Generate(PasswordGenerateRequest? req)
     {
         var length = req?.Length ?? 16;
-        var options = req?.Options ?? new Dictionary<string, bool>();
+        var options = req?.Options ?? [];
 
         var chars = "";
         if (options.GetValueOrDefault("uppercase", true)) chars += "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -43,24 +57,8 @@ public class PasswordService : IPasswordApi
 
         if (string.IsNullOrEmpty(chars)) chars = "abcdefghijklmnopqrstuvwxyz";
 
-        // 拒绝采样：丢弃落在 [maxValid, 256) 的字节，消除取模偏差
-        var rng = RandomNumberGenerator.Create();
-        var password = new char[length];
-        var buffer = new byte[1];
-        var maxValid = 256 - (256 % chars.Length);
-
-        for (int i = 0; i < length; i++)
-        {
-            int index;
-            do
-            {
-                rng.GetBytes(buffer);
-                index = buffer[0];
-            } while (index >= maxValid);
-            password[i] = chars[index % chars.Length];
-        }
-
-        return new PasswordGenerateResponse(new string(password));
+        // .NET 8+ 内置无偏 CSPRNG 字符采样，无取模偏差且无需管理 RandomNumberGenerator 生命周期
+        return new PasswordGenerateResponse(RandomNumberGenerator.GetString(chars, length));
     }
 
     /// <summary>
@@ -73,7 +71,7 @@ public class PasswordService : IPasswordApi
             throw new Tama.Core.Exceptions.TamaException("TOTP secret is empty");
 
         int digits = 6, period = 30;
-        string algorithm = "SHA1";
+        var algorithm = "SHA1";
         var raw = secret.Trim();
 
         if (raw.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase))
@@ -94,19 +92,18 @@ public class PasswordService : IPasswordApi
             throw new Tama.Core.Exceptions.TamaException("Invalid Base32 TOTP secret");
 
         var now = timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        long counter = now / period;
-        var counterBytes = new byte[8];
-        for (int i = 7; i >= 0; i--) { counterBytes[i] = (byte)(counter & 0xFF); counter >>= 8; }
+        Span<byte> counterBytes = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(counterBytes, now / period);
 
         byte[] hash = algorithm switch
         {
-            "SHA256" => new HMACSHA256(key).ComputeHash(counterBytes),
-            "SHA512" => new HMACSHA512(key).ComputeHash(counterBytes),
-            _ => new HMACSHA1(key).ComputeHash(counterBytes),
+            "SHA256" => HMACSHA256.HashData(key, counterBytes),
+            "SHA512" => HMACSHA512.HashData(key, counterBytes),
+            _ => HMACSHA1.HashData(key, counterBytes),
         };
 
-        int offset = hash[^1] & 0x0F;
-        int binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+        var offset = hash[^1] & 0x0F;
+        var binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
         var code = (binary % (int)Math.Pow(10, digits)).ToString().PadLeft(digits, '0');
 
         var remaining = period - (int)(now % period);
@@ -122,12 +119,12 @@ public class PasswordService : IPasswordApi
         {
             if (c is ' ' or '-' or '=') continue;
             var idx = alphabet.IndexOf(c);
-            if (idx < 0) return Array.Empty<byte>(); // 非法字符 → 整体无效
-            for (int bit = 4; bit >= 0; bit--) bits.Add((idx & (1 << bit)) != 0);
+            if (idx < 0) return []; // 非法字符 → 整体无效
+            for (var bit = 4; bit >= 0; bit--) bits.Add((idx & (1 << bit)) != 0);
         }
         var bytes = new byte[bits.Count / 8];
-        for (int i = 0; i < bytes.Length; i++)
-            for (int bit = 0; bit < 8; bit++)
+        for (var i = 0; i < bytes.Length; i++)
+            for (var bit = 0; bit < 8; bit++)
                 if (bits[i * 8 + bit]) bytes[i] |= (byte)(1 << (7 - bit));
         return bytes;
     }

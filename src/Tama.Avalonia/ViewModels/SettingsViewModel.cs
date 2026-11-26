@@ -33,9 +33,16 @@ public partial class SettingsViewModel : PageViewModel
         _themeMode = theme.Current.ToString().ToLowerInvariant();
     }
 
-    [ObservableProperty] private int _selectedTab;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralTab), nameof(IsSecurityTab), nameof(IsBackupTab), nameof(IsAboutTab))]
+    private int _selectedTab;
+
     [ObservableProperty] private string _themeMode;
-    [ObservableProperty] private int _autoLockMinutes = UiPrefs.AutoLockMinutes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAutoLock1Min), nameof(IsAutoLock5Min), nameof(IsAutoLock15Min), nameof(IsAutoLock30Min), nameof(IsAutoLockNever), nameof(AutoLockSummary))]
+    private int _autoLockMinutes = UiPrefs.AutoLockMinutes;
+
     [ObservableProperty] private bool _lockOnSystemLock = UiPrefs.LockOnSystemLock;
     [ObservableProperty] private string _clockStatus = "尚未校时";
     [ObservableProperty] private string? _clockSource;
@@ -46,14 +53,6 @@ public partial class SettingsViewModel : PageViewModel
     public bool IsSecurityTab => SelectedTab == 1;
     public bool IsBackupTab => SelectedTab == 2;
     public bool IsAboutTab => SelectedTab == 3;
-
-    partial void OnSelectedTabChanged(int value)
-    {
-        OnPropertyChanged(nameof(IsGeneralTab));
-        OnPropertyChanged(nameof(IsSecurityTab));
-        OnPropertyChanged(nameof(IsBackupTab));
-        OnPropertyChanged(nameof(IsAboutTab));
-    }
 
     [RelayCommand]
     private void SelectTab(string? tab)
@@ -80,12 +79,6 @@ public partial class SettingsViewModel : PageViewModel
     {
         UiPrefs.AutoLockMinutes = value;
         _autoLock.OnPreferenceChanged();
-        OnPropertyChanged(nameof(IsAutoLock1Min));
-        OnPropertyChanged(nameof(IsAutoLock5Min));
-        OnPropertyChanged(nameof(IsAutoLock15Min));
-        OnPropertyChanged(nameof(IsAutoLock30Min));
-        OnPropertyChanged(nameof(IsAutoLockNever));
-        OnPropertyChanged(nameof(AutoLockSummary));
     }
 
     partial void OnLockOnSystemLockChanged(bool value) => UiPrefs.LockOnSystemLock = value;

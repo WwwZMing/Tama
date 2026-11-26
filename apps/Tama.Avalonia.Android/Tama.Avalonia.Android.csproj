@@ -13,17 +13,13 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-android</TargetFramework>
     <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
     <RootNamespace>Tama.Avalonia.Android</RootNamespace>
-    <!-- 与 MAUI 时代保持一致：应用身份不变，已装机的数据目录/授权才不会分裂 -->
+    <!-- 保持应用身份 com.tama.app 不变，避免已装机的数据目录与授权分裂 -->
     <ApplicationId>com.tama.app</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
-    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
 
     <!--
       手动 adb install 的 APK 必须自包含。

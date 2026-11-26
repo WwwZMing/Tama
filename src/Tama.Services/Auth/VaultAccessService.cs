@@ -24,7 +24,7 @@ public sealed class VaultAccessService : IVaultAccessApi
     private readonly IBiometricService _bio;
     private readonly DatabaseKeyService _dbKey;
     private readonly OfflineTrustedDeviceLinkStore _trustedDeviceLinks;
-    private readonly object _pairingGate = new();
+    private readonly Lock _pairingGate = new();
     private readonly Dictionary<string, PendingTrustedDeviceOffer> _pendingPairingOffers = new();
 
     public VaultAccessService(VaultAccessStore store, IAuthSession auth,

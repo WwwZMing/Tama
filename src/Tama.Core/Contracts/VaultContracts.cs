@@ -35,26 +35,15 @@ public interface IVaultApi
     /// <summary>删除条目。<paramref name="softDelete"/> 为 true 时走回收站语义（同步时用 Trash）。</summary>
     Task Delete(string id, bool softDelete = false);
 
-    /// <summary>导出为明文 JSON 并落盘到下载目录（含敏感信息，UI 必须警示用户）。</summary>
-    Task<VaultExportResponse> Export();
-
     /// <summary>
-    /// 导出为 **Bitwarden 的未加密个人保险库 JSON**，供 Bitwarden 官网「工具 → 导入数据」
-    /// 选 <c>Bitwarden (json)</c> 直接吃下。与 <see cref="Export"/> 的区别：那个是自家备份、
-    /// 能无损导回；这个是**单向投递**格式，Bitwarden 装不下的字段（通行密钥、标签等）会丢。
-    /// </summary>
-    Task<VaultExportResponse> ExportBitwarden();
-
-    /// <summary>
-    /// 只产导出内容、**不落盘**（自家 tama-json 格式）。
-    ///
-    /// 为什么需要它：<see cref="Export"/> 把文件写死到 <c>~/Downloads</c>，而 Android 上
-    /// <c>SpecialFolder.UserProfile</c> 不可用 —— 写盘那一步就炸。凡是"由宿主决定保存位置"的场景
-    /// （Avalonia 的手机/桌面统一走系统另存对话框）都必须用这个，拿到文本自己写。
+    /// 生成明文导出内容（自家 tama-json 格式，**不落盘**），由宿主通过系统另存对话框写入用户选定位置。
     /// </summary>
     VaultExportPayload BuildExportPayload();
 
-    /// <summary>Bitwarden 格式的导出内容（**不落盘**），用途同 <see cref="BuildExportPayload"/>。</summary>
+    /// <summary>
+    /// 生成 **Bitwarden 未加密个人保险库 JSON**（**不落盘**），供 Bitwarden 官网「工具 → 导入数据」
+    /// 选 <c>Bitwarden (json)</c> 直接导入。单向投递格式，不含通行密钥与标签。
+    /// </summary>
     VaultExportPayload BuildBitwardenPayload();
 }
 
@@ -257,6 +246,3 @@ public sealed record CipherCreateResponse(string Id, string? Name, string SyncSt
 
 /// <summary>新建文件夹的结果。</summary>
 public sealed record FolderCreateResponse(string Id, string Name);
-
-/// <summary>导出结果：落盘路径与条目数。</summary>
-public sealed record VaultExportResponse(string Path, int Count);

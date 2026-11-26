@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 
 namespace Tama.Avalonia.Views.Controls;
@@ -14,7 +13,7 @@ public partial class BrandMark : UserControl
     public static readonly StyledProperty<IBrush?> StrokeProperty =
         AvaloniaProperty.Register<BrandMark, IBrush?>(nameof(Stroke), Brushes.MediumPurple);
 
-    public BrandMark() => AvaloniaXamlLoader.Load(this);
+    public BrandMark() => InitializeComponent();
 
     public IBrush? Stroke
     {

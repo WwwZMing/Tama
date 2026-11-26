@@ -472,37 +472,20 @@ public class VaultRoundTripTests : IDisposable
         var (_, srcAuth) = NewAuth();
         SeedSourceVault(srcVault);
 
-        var fakeHome = Path.Combine(Path.GetTempPath(), "tama-test-home-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(fakeHome);
-        var originalHome = Environment.GetEnvironmentVariable("HOME");
-        Environment.SetEnvironmentVariable("HOME", fakeHome);
+        var payload = Cipher(srcVault, srcAuth).BuildExportPayload();
 
-        VaultExportResponse? response = null;
-        try
-        {
-            response = await Cipher(srcVault, srcAuth).Export();
+        Assert.Equal(4, payload.Count);
+        Assert.StartsWith("tama-export-", payload.FileName);
+        Assert.EndsWith(".json", payload.FileName);
 
-            Assert.Equal(4, response.Count);
-            Assert.True(File.Exists(response.Path), $"导出文件不存在：{response.Path}");
-            Assert.StartsWith(fakeHome, response.Path);      // 确认真的被重定向了，没碰用户目录
-            Assert.EndsWith(".json", response.Path);
+        var bytes = Encoding.UTF8.GetBytes(payload.Json);
 
-            // 落盘的那份字节 → 导回一个全新库
-            var bytes = await File.ReadAllBytesAsync(response.Path);
+        var (_, dstVault) = NewVault();
+        var (_, dstAuth) = NewAuth();
+        var result = await Importer(dstVault, dstAuth).Import(bytes);
 
-            var (_, dstVault) = NewVault();
-            var (_, dstAuth) = NewAuth();
-            var result = await Importer(dstVault, dstAuth).Import(bytes);
-
-            Assert.Equal(4, result.Imported);
-            Assert.Equal(4, await dstVault.Ciphers.CountAsync());
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("HOME", originalHome);
-            try { if (response != null && File.Exists(response.Path)) File.Delete(response.Path); } catch { /* 清理失败不影响断言 */ }
-            try { Directory.Delete(fakeHome, recursive: true); } catch { /* 同上 */ }
-        }
+        Assert.Equal(4, result.Imported);
+        Assert.Equal(4, await dstVault.Ciphers.CountAsync());
     }
 
     public void Dispose()

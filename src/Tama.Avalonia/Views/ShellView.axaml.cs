@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 using Tama.Avalonia.ViewModels;
 
@@ -12,8 +11,7 @@ namespace Tama.Avalonia.Views;
 /// 外壳视图。除了装载 XAML，这里还负责**窄屏左右滑动切页**的手势识别。
 ///
 /// 为什么手写 Pointer 事件而不用 Gestures：Avalonia 内置的手势识别器只有 pinch / scroll / pull，
-/// 没有水平 swipe；而这里要的判定规则很具体（位移阈值 + 轴向锁定 + 起手排除区），手写更可控。
-/// 规则与 Blazor 版 <c>shell.js</c> 对齐：
+/// 没有水平 swipe；而这里要的判定规则很具体（位移阈值 + 轴向锁定 + 起手排除区），手写更可控：
 ///   · 横向位移 ≥ 56px 才触发；先看 12px 定轴向，避免纵向滚动被误判成横滑
 ///   · 从 TextBox / ComboBox / Slider 起手不算（选字、开下拉、拉滑块都在它们身上）
 ///   · 浮层（对话框）打开时不算
@@ -24,16 +22,16 @@ public partial class ShellView : UserControl
     private const double SwipeThreshold = 56;
     private const double AxisLock = 12;
 
-    private const int AxisUndecided = 0;
-    private const int AxisHorizontal = 1;
-    private const int AxisVertical = 2;
+    private static readonly int[] FocusScrollDelaysMs = [0, 80, 220, 450, 700];
+
+    private enum SwipeAxis { Undecided, Horizontal, Vertical }
 
     private Point? _startPoint;
-    private int _axis = AxisUndecided;
+    private SwipeAxis _axis = SwipeAxis.Undecided;
 
     public ShellView()
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
 
         AddHandler(GotFocusEvent, OnInputGotFocus,
             RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
@@ -51,11 +49,19 @@ public partial class ShellView : UserControl
     {
         if (e.Source is not TextBox textBox) return;
 
-        // 键盘 inset 先触发布局缩短，动画结束后再滚一次，确保所有页面共用同一行为。
-        foreach (var delay in new[] { 0, 80, 220, 450, 700 })
+        try
         {
-            if (delay > 0) await Task.Delay(delay);
-            textBox.BringIntoView();
+            // 键盘 inset 先触发布局缩短，动画结束后再滚一次，确保所有页面共用同一行为。
+            foreach (var delay in FocusScrollDelaysMs)
+            {
+                if (delay > 0) await Task.Delay(delay);
+                if (!textBox.IsAttachedToVisualTree()) return;
+                textBox.BringIntoView();
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Debug(ex, "Scroll focused input into view failed");
         }
     }
 
@@ -98,8 +104,8 @@ public partial class ShellView : UserControl
         var dy = current.Y - start.Y;
 
         // 先锁定轴向：一旦判成纵向，这次手势就彻底交给 ScrollViewer，不再回头
-        if (_axis == AxisUndecided && (Math.Abs(dx) > AxisLock || Math.Abs(dy) > AxisLock))
-            _axis = Math.Abs(dx) > Math.Abs(dy) ? AxisHorizontal : AxisVertical;
+        if (_axis == SwipeAxis.Undecided && (Math.Abs(dx) > AxisLock || Math.Abs(dy) > AxisLock))
+            _axis = Math.Abs(dx) > Math.Abs(dy) ? SwipeAxis.Horizontal : SwipeAxis.Vertical;
     }
 
     private void OnPointerReleasedTunnel(object? sender, PointerReleasedEventArgs e)
@@ -108,7 +114,7 @@ public partial class ShellView : UserControl
         var axis = _axis;
         ResetGesture();
 
-        if (start is not { } origin || axis != AxisHorizontal) return;
+        if (start is not { } origin || axis != SwipeAxis.Horizontal) return;
 
         var dx = e.GetPosition(this).X - origin.X;
         if (Math.Abs(dx) < SwipeThreshold) return;
@@ -120,12 +126,12 @@ public partial class ShellView : UserControl
     private void ResetGesture()
     {
         _startPoint = null;
-        _axis = AxisUndecided;
+        _axis = SwipeAxis.Undecided;
     }
 
     /// <summary>
     /// 起手在这些控件上时不接管手势：在密码框里拖动是选字，在滑块/下拉上拖动是调值，
-    /// 把这些当成切页会让人抓狂（Blazor 版同样排除了 input/textarea/select）。
+    /// 把这些当成切页会让人抓狂。
     /// </summary>
     private static bool IsInteractiveControl(Visual? source)
     {

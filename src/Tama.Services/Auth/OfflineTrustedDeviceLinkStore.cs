@@ -22,7 +22,7 @@ public sealed class OfflineTrustedDeviceLinkStore
 
     private readonly IBiometricService _bio;
     private readonly string _path;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     public OfflineTrustedDeviceLinkStore(IBiometricService bio)
         : this(bio, AppPaths.TrustedDeviceLinksPath) { }

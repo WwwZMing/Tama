@@ -17,18 +17,13 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- 单测要打**真实的**同步编解码路径（BitwardenApiClient 的 raw DTO 与 DecryptCipher 是 internal）。
          在测试里重写一份解密逻辑等于没测到生产代码，所以开 InternalsVisibleTo，
          让 CipherMapperTests 能"把上行请求体当服务端 payload 解回来"。 -->
-    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
-      <_Parameter1>Tama.Tests</_Parameter1>
-    </AssemblyAttribute>
+    <InternalsVisibleTo Include="Tama.Tests" />
   </ItemGroup>
 
 </Project>

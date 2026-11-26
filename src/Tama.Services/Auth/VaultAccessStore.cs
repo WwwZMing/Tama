@@ -30,7 +30,7 @@ public sealed class VaultAccessStore
     private readonly IVaultCrypto _crypto;
     private readonly string _path;
     private readonly string _deviceIdPath;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     public VaultAccessStore(IVaultCrypto crypto)
         : this(crypto, AppPaths.VaultAccessPath, AppPaths.DeviceTrustIdPath) { }

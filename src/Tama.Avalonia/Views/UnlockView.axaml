@@ -168,8 +168,7 @@
                                  MaxLength="19"
                                  FontFamily="Consolas,monospace"
                                  HorizontalContentAlignment="Center"
-                                 PlaceholderText="XXXX-XXXX-XXXX-XXXX"
-                                 GotFocus="OnCodeFieldGotFocus" />
+                                 PlaceholderText="XXXX-XXXX-XXXX-XXXX" />
                     </StackPanel>
 
                     <TextBlock Text="{Binding Error}" Classes="error"
@@ -317,7 +316,6 @@
                         <TextBox x:Name="TrustedDeviceImportCodeField"
                                  Classes="field" Text="{Binding TrustedDeviceImportPairingCode}"
                                  FontFamily="Consolas,monospace"
-                                 GotFocus="OnCodeFieldGotFocus"
                                  PlaceholderText="XXXX-XXXX-XXXX-XXXX" />
                     </StackPanel>
 

@@ -10,9 +10,9 @@ namespace Tama.Avalonia.Services;
 /// 只清"还是自己写进去的那一份"：用户中途复制了别的东西，30 秒一到就把别人的内容抹掉
 /// 是很讨厌的行为——所以清空前先比对当前文本。
 /// </summary>
-public sealed class ClipboardService
+public sealed class ClipboardService : IDisposable
 {
-    private const int ClearSeconds = 30;
+    private static readonly TimeSpan ClearDelay = TimeSpan.FromSeconds(30);
 
     /// <summary>由 App 在窗口建好后塞进来（没有窗口就拿不到 TopLevel）。</summary>
     public Func<TopLevel?>? TopLevelProvider { get; set; }
@@ -36,29 +36,44 @@ public sealed class ClipboardService
             return;
         }
 
-        _clearCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _clearCts = cts;
-
-        _ = Task.Run(async () =>
+        var previous = Interlocked.Exchange(ref _clearCts, new CancellationTokenSource());
+        if (previous is not null)
         {
-            try
+            await previous.CancelAsync();
+            previous.Dispose();
+        }
+
+        var token = _clearCts!.Token;
+        _ = ClearLaterAsync(clipboard, text, token);
+    }
+
+    private static async Task ClearLaterAsync(IClipboard clipboard, string copiedText, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(ClearDelay, token);
+            await Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(ClearSeconds), cts.Token);
-                await Dispatcher.UIThread.InvokeAsync(async () =>
+                try
                 {
-                    try
-                    {
-                        // 只清自己写的那一份
-                        if (await clipboard.TryGetTextAsync() == text) await clipboard.ClearAsync();
-                    }
-                    catch { /* 已经不可用就算了 */ }
-                });
-            }
-            catch (OperationCanceledException)
-            {
-                // 又被复制了一次，计时重置
-            }
-        }, cts.Token);
+                    // 只清自己写的那一份
+                    if (await clipboard.TryGetTextAsync() == copiedText)
+                        await clipboard.ClearAsync();
+                }
+                catch { /* 已经不可用就算了 */ }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // 又被复制了一次，计时重置
+        }
+    }
+
+    public void Dispose()
+    {
+        var cts = Interlocked.Exchange(ref _clearCts, null);
+        if (cts is null) return;
+        cts.Cancel();
+        cts.Dispose();
     }
 }

@@ -185,7 +185,7 @@ public sealed class VaultIoService
             _ => $"已还原 {result.Imported} 条",
         };
 
-        var parts = new List<string>();
+        List<string> parts = [];
         if (result.Skipped > 0) parts.Add($"跳过 {result.Skipped} 条（重复或格式有误）");
         if (result.FoldersCreated > 0) parts.Add($"新建 {result.FoldersCreated} 个文件夹");
         if (result.PasskeysImported > 0) parts.Add($"通行密钥 {result.PasskeysImported} 枚");

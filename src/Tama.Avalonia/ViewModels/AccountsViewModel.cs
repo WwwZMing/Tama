@@ -4,22 +4,13 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Tama.Avalonia.Services;
 using Tama.Core.Contracts;
-using Tama.Core.Interfaces;
 
 namespace Tama.Avalonia.ViewModels;
 
 /// <summary>账号列表的一行。命令挂在行自己身上——XAML 里不用写跨层 DataContext 强转。</summary>
-public partial class AccountRow : ObservableObject
+public partial class AccountRow(AccountSummaryDto dto, AccountsViewModel owner) : ObservableObject
 {
-    private readonly AccountsViewModel _owner;
-
-    public AccountRow(AccountSummaryDto dto, AccountsViewModel owner)
-    {
-        Dto = dto;
-        _owner = owner;
-    }
-
-    public AccountSummaryDto Dto { get; }
+    public AccountSummaryDto Dto { get; } = dto;
     public string Id => Dto.Id;
     public string Email => Dto.Email;
     public string TypeText => Dto.Type == "bitwarden" ? "Bitwarden" : Dto.Type;
@@ -28,31 +19,22 @@ public partial class AccountRow : ObservableObject
     [ObservableProperty] private string? _status;
 
     [RelayCommand]
-    private Task Sync() => _owner.SyncAsync(this);
+    private Task Sync() => owner.SyncAsync(this);
 
     [RelayCommand]
-    private Task Delete() => _owner.DeleteAsync(this);
+    private Task Delete() => owner.DeleteAsync(this);
 }
 
 /// <summary>
 /// Bitwarden 账号页：登录（含两步验证 / 新设备验证）、列出、拉取同步、删除。
 ///
-/// 一个**必须记住**的规则（CLAUDE.md 陷阱 14）：进入验证码步骤时**绝不能清主密码**——
+/// 一个**必须记住**的规则：进入验证码步骤时**绝不能清主密码**——
 /// 第二步要用它重新走一次 token 请求。以前清空写在 finally 里，表现就是"跳到验证码、
 /// 输了码却登录失败"。
 /// </summary>
-public partial class AccountsViewModel : PageViewModel
+public partial class AccountsViewModel(AppSession session, ShellAccessor shell, DialogService dialogs) : PageViewModel
 {
-    private readonly AppSession _session;
-    private readonly ShellAccessor _shell;
-
-    public AccountsViewModel(AppSession session, ShellAccessor shell)
-    {
-        _session = session;
-        _shell = shell;
-    }
-
-    public ObservableCollection<AccountRow> Accounts { get; } = new();
+    public ObservableCollection<AccountRow> Accounts { get; } = [];
 
     [ObservableProperty] private string _email = "";
     [ObservableProperty] private string _masterPassword = "";
@@ -65,7 +47,7 @@ public partial class AccountsViewModel : PageViewModel
 
     private int? _twoFactorProvider;
 
-    private IAuthApi Auth => _session.Services.GetRequiredService<IAuthApi>();
+    private IAuthApi Auth => session.Services.GetRequiredService<IAuthApi>();
 
     public override Task OnActivatedAsync() => RefreshAsync();
 
@@ -163,7 +145,7 @@ public partial class AccountsViewModel : PageViewModel
             ShowLoginForm = false;
 
             await RefreshAsync();
-            _shell.Shell.Toast("账号已添加，正在同步云端库…", ToastKind.Success);
+            shell.Shell.Toast("账号已添加，正在同步云端库…", ToastKind.Success);
 
             // 登录后立刻拉一次（失败不影响账号已保存）
             var added = Accounts.LastOrDefault();
@@ -216,15 +198,16 @@ public partial class AccountsViewModel : PageViewModel
     public async Task DeleteAsync(AccountRow? row)
     {
         if (row is null) return;
-        var confirmed = await _session.Services.GetRequiredService<DialogService>()
-            .ConfirmAsync("删除账号", $"删除账号「{row.Email}」？\n本地保险库条目不会被删除，但会失去与云端的关联。");
+        var confirmed = await dialogs.ConfirmAsync(
+            "删除账号",
+            $"删除账号「{row.Email}」？\n本地保险库条目不会被删除，但会失去与云端的关联。");
         if (!confirmed) return;
 
         try
         {
             await Auth.DeleteAccount(row.Id);
             await RefreshAsync();
-            _shell.Shell.Toast("账号已删除", ToastKind.Success);
+            shell.Shell.Toast("账号已删除", ToastKind.Success);
         }
         catch (Exception ex)
         {
