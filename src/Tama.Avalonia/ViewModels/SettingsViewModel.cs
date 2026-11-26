@@ -15,16 +15,18 @@ public partial class SettingsViewModel : PageViewModel
 {
     private readonly AppSession _session;
     private readonly ThemeService _theme;
+    private readonly AutoLockService _autoLock;
     private readonly ShellAccessor _shell;
     private readonly DialogService _dialogs;
     private readonly VaultIoService _io;
     private RecoveryKitDto? _pendingRecoveryKit;
 
-    public SettingsViewModel(AppSession session, ThemeService theme, ShellAccessor shell, DialogService dialogs,
-        VaultIoService io)
+    public SettingsViewModel(AppSession session, ThemeService theme, AutoLockService autoLock, ShellAccessor shell,
+        DialogService dialogs, VaultIoService io)
     {
         _session = session;
         _theme = theme;
+        _autoLock = autoLock;
         _shell = shell;
         _dialogs = dialogs;
         _io = io;
@@ -32,6 +34,8 @@ public partial class SettingsViewModel : PageViewModel
     }
 
     [ObservableProperty] private string _themeMode;
+    [ObservableProperty] private int _autoLockMinutes = UiPrefs.AutoLockMinutes;
+    [ObservableProperty] private bool _lockOnSystemLock = UiPrefs.LockOnSystemLock;
     [ObservableProperty] private string _clockStatus = "尚未校时";
     [ObservableProperty] private string? _clockSource;
     [ObservableProperty] private string _gcLabel = GcDiagnostics.Describe();
@@ -42,6 +46,35 @@ public partial class SettingsViewModel : PageViewModel
     public bool IsDarkTheme => ThemeMode == "dark";
     public bool IsLightTheme => ThemeMode == "light";
 
+    public bool IsAutoLock1Min => AutoLockMinutes == 1;
+    public bool IsAutoLock5Min => AutoLockMinutes == 5;
+    public bool IsAutoLock15Min => AutoLockMinutes == 15;
+    public bool IsAutoLock30Min => AutoLockMinutes == 30;
+    public bool IsAutoLockNever => AutoLockMinutes == 0;
+    public string AutoLockSummary => AutoLockMinutes == 0
+        ? "已关闭无操作自动锁定（仍可手动或锁屏时锁定）"
+        : $"无操作 {AutoLockMinutes} 分钟后自动锁定";
+
+    partial void OnAutoLockMinutesChanged(int value)
+    {
+        UiPrefs.AutoLockMinutes = value;
+        _autoLock.OnPreferenceChanged();
+        OnPropertyChanged(nameof(IsAutoLock1Min));
+        OnPropertyChanged(nameof(IsAutoLock5Min));
+        OnPropertyChanged(nameof(IsAutoLock15Min));
+        OnPropertyChanged(nameof(IsAutoLock30Min));
+        OnPropertyChanged(nameof(IsAutoLockNever));
+        OnPropertyChanged(nameof(AutoLockSummary));
+    }
+
+    partial void OnLockOnSystemLockChanged(bool value) => UiPrefs.LockOnSystemLock = value;
+
+    [RelayCommand] private void SetAutoLock1Min() => AutoLockMinutes = 1;
+    [RelayCommand] private void SetAutoLock5Min() => AutoLockMinutes = 5;
+    [RelayCommand] private void SetAutoLock15Min() => AutoLockMinutes = 15;
+    [RelayCommand] private void SetAutoLock30Min() => AutoLockMinutes = 30;
+    [RelayCommand] private void SetAutoLockNever() => AutoLockMinutes = 0;
+
     private IClockApi Clock => _session.Services.GetRequiredService<IClockApi>();
     private IAuthApi Auth => _session.Services.GetRequiredService<IAuthApi>();
     private IBiometricService Bio => _session.Services.GetRequiredService<IBiometricService>();
@@ -51,6 +84,8 @@ public partial class SettingsViewModel : PageViewModel
     {
         // 侧栏底部也能切主题：每次进设置都跟当前实际值对齐，否则两个入口各说各的
         ThemeMode = _theme.Current.ToString().ToLowerInvariant();
+        AutoLockMinutes = UiPrefs.AutoLockMinutes;
+        LockOnSystemLock = UiPrefs.LockOnSystemLock;
         GcLabel = GcDiagnostics.Describe();
         await LoadClockAsync();
         await RefreshBioAsync();

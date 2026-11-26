@@ -1,4 +1,6 @@
+using System.Globalization;
 using Tama.Core;
+using Tama.Core.Security;
 
 namespace Tama.Avalonia.Services;
 
@@ -40,6 +42,71 @@ public static class UiPrefs
             {
                 // 写不进去只意味着"下次启动恢复默认"，不值得打断用户
                 Serilog.Log.Debug(ex, "Failed to persist auto-bio preference");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 无操作自动锁定超时（分钟）。可选 1 / 5 / 15 / 30 / 0（从不），默认 5 分钟。
+    /// </summary>
+    public static int AutoLockMinutes
+    {
+        get
+        {
+            try
+            {
+                return File.Exists(AppPaths.AutoLockMinutesPath)
+                    ? AutoLockTracker.ParseTimeoutMinutes(File.ReadAllText(AppPaths.AutoLockMinutesPath))
+                    : AutoLockTracker.DefaultTimeoutMinutes;
+            }
+            catch
+            {
+                return AutoLockTracker.DefaultTimeoutMinutes;
+            }
+        }
+        set
+        {
+            var normalized = AutoLockTracker.NormalizeTimeoutMinutes(value);
+            try
+            {
+                Directory.CreateDirectory(AppPaths.DataDir);
+                File.WriteAllText(AppPaths.AutoLockMinutesPath, normalized.ToString(CultureInfo.InvariantCulture));
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Debug(ex, "Failed to persist auto-lock minutes");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 系统锁屏 / 休眠 / 手机息屏时立即锁定保险库。默认**开启**，
+    /// 休眠前把根密钥与连接池清掉，避免明文状态随休眠文件落盘。
+    /// </summary>
+    public static bool LockOnSystemLock
+    {
+        get
+        {
+            try
+            {
+                return !(File.Exists(AppPaths.LockOnSystemLockPath)
+                         && File.ReadAllText(AppPaths.LockOnSystemLockPath).Trim().Equals("off", StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                return true;
+            }
+        }
+        set
+        {
+            try
+            {
+                Directory.CreateDirectory(AppPaths.DataDir);
+                File.WriteAllText(AppPaths.LockOnSystemLockPath, value ? "on" : "off");
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Debug(ex, "Failed to persist lock-on-system-lock preference");
             }
         }
     }

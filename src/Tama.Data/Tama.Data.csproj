@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Tama.Core\Tama.Core.csproj" />
+    <InternalsVisibleTo Include="Tama.Tests" />
   </ItemGroup>
 
   <ItemGroup>

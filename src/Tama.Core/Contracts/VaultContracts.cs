@@ -6,7 +6,10 @@ namespace Tama.Core.Contracts;
 /// </summary>
 public interface IVaultApi
 {
-    /// <summary>按条件查询条目 + 文件夹列表（两者由同一次调用返回，避免页面发两次请求）。</summary>
+    /// <summary>
+    /// 按条件查询条目摘要 + 文件夹列表（两者由同一次调用返回，避免页面发两次请求）。
+    /// 返回的列表项刻意不含明文密码与备注；需要完整敏感字段时请按需调 <see cref="Get"/>。
+    /// </summary>
     Task<CipherSearchResponse> Search(CipherSearchRequest? req);
 
     /// <summary>

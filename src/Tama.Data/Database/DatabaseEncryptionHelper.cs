@@ -23,7 +23,9 @@ public static class DatabaseEncryptionHelper
             {
                 DataSource = dbPath,
                 Mode = SqliteOpenMode.ReadOnly,
-                Password = password
+                Password = password,
+                // 探测打开不入连接池，避免验证密码后残留带密钥上下文的原生连接
+                Pooling = false,
             };
             using var connection = new SqliteConnection(csb.ToString());
             connection.Open();

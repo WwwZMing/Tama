@@ -494,6 +494,25 @@
                 </StackPanel>
             </Border>
 
+            <!-- 自动锁定 -->
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="自动锁定" Classes="h2" />
+                    <TextBlock Text="{Binding AutoLockSummary}" Classes="muted" />
+                    <Border Classes="inset" Padding="3" HorizontalAlignment="Left">
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Classes="chip" Classes.on="{Binding IsAutoLock1Min}" Content="1 分钟" Command="{Binding SetAutoLock1MinCommand}" Margin="1" />
+                            <Button Classes="chip" Classes.on="{Binding IsAutoLock5Min}" Content="5 分钟" Command="{Binding SetAutoLock5MinCommand}" Margin="1" />
+                            <Button Classes="chip" Classes.on="{Binding IsAutoLock15Min}" Content="15 分钟" Command="{Binding SetAutoLock15MinCommand}" Margin="1" />
+                            <Button Classes="chip" Classes.on="{Binding IsAutoLock30Min}" Content="30 分钟" Command="{Binding SetAutoLock30MinCommand}" Margin="1" />
+                            <Button Classes="chip" Classes.on="{Binding IsAutoLockNever}" Content="从不" Command="{Binding SetAutoLockNeverCommand}" Margin="1" />
+                        </WrapPanel>
+                    </Border>
+                    <CheckBox Content="系统锁屏或休眠时立即锁定" IsChecked="{Binding LockOnSystemLock}" FontSize="12" />
+                    <TextBlock Text="锁定时立即清零内存中的保险库根密钥并释放数据库连接池。" Classes="muted" />
+                </StackPanel>
+            </Border>
+
             <!-- 外观 -->
             <Border Classes="card">
                 <StackPanel Spacing="10">

@@ -239,31 +239,40 @@ public class PasskeyService : IPasskeyApi
             .ToList();
         if (records.Count == 0) return new List<PasskeyBackupEntry>();
 
-        var key = _dbKeyService.GetKey();
         var result = new List<PasskeyBackupEntry>(records.Count);
-        foreach (var r in records)
+        _dbKeyService.UseKey(key =>
         {
-            byte[] pkcs8;
-            try
+            foreach (var r in records)
             {
-                pkcs8 = DecryptKey(r.EncryptedPrivateKey, key);
-            }
-            catch (Exception ex)
-            {
-                throw new TamaException(
-                    $"通行密钥 {r.RpId}（{r.CredentialId}）的私钥解不开，备份未生成：{ex.Message}", ex);
-            }
+                byte[] pkcs8;
+                try
+                {
+                    pkcs8 = DecryptKey(r.EncryptedPrivateKey, key);
+                }
+                catch (Exception ex)
+                {
+                    throw new TamaException(
+                        $"通行密钥 {r.RpId}（{r.CredentialId}）的私钥解不开，备份未生成：{ex.Message}", ex);
+                }
 
-            result.Add(new PasskeyBackupEntry(
-                r.CredentialId,
-                r.RpId,
-                r.RpName,
-                r.UserName,
-                r.UserHandle,
-                Base64Url(pkcs8),   // 与 Bitwarden 的 keyValue 同一种编码，导入端不用分两条路
-                r.Counter,
-                r.CreatedAt));
-        }
+                try
+                {
+                    result.Add(new PasskeyBackupEntry(
+                        r.CredentialId,
+                        r.RpId,
+                        r.RpName,
+                        r.UserName,
+                        r.UserHandle,
+                        Base64Url(pkcs8),   // 与 Bitwarden 的 keyValue 同一种编码，导入端不用分两条路
+                        r.Counter,
+                        r.CreatedAt));
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(pkcs8);
+                }
+            }
+        });
 
         Log.Information("Exported {Count} passkey(s) for vault backup", result.Count);
         return result;
@@ -358,12 +367,13 @@ public class PasskeyService : IPasskeyApi
 
         foreach (var p in pending)
         {
-            // 本机已有（含同一个文件里的重复项）→ 幂等跳过，绝不覆盖现有凭据
-            if (!existing.Add(p.CredentialId)) { skipped++; continue; }
-
             try
             {
+                // 本机已有（含同一个文件里的重复项）→ 幂等跳过，绝不覆盖现有凭据
+                if (!existing.Add(p.CredentialId)) { skipped++; continue; }
+
                 var spki = ExportSubjectPublicKeyInfo(p.PrivateKeyPkcs8);
+                var encryptedPrivateKey = _dbKeyService.UseKey(key => EncryptKey(p.PrivateKeyPkcs8, key));
                 _dbVault.PasskeyCredentials.Add(new PasskeyCredentialRecord
                 {
                     CredentialId = p.CredentialId,
@@ -372,7 +382,7 @@ public class PasskeyService : IPasskeyApi
                     UserName = p.UserName,
                     UserHandle = p.UserHandle,
                     PublicKey = Convert.ToBase64String(spki),
-                    EncryptedPrivateKey = EncryptKey(p.PrivateKeyPkcs8, _dbKeyService.GetKey()),
+                    EncryptedPrivateKey = encryptedPrivateKey,
                     Counter = p.Counter,
                     CreatedAt = p.CreatedAt,
                 });
@@ -382,6 +392,10 @@ public class PasskeyService : IPasskeyApi
             {
                 failed++;
                 AddWarning(warnings, $"{p.RpId}: {ex.Message}");
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(p.PrivateKeyPkcs8);
             }
         }
 
@@ -615,19 +629,33 @@ public class PasskeyService : IPasskeyApi
 
     internal ECDsa LoadPrivateKey(PasskeyCredentialRecord record)
     {
-        var keyBytes = DecryptKey(record.EncryptedPrivateKey, _dbKeyService.GetKey());
-        var ecdsa = ECDsa.Create();
-        ecdsa.ImportPkcs8PrivateKey(keyBytes, out _);
-        return ecdsa;
+        var keyBytes = _dbKeyService.UseKey(key => DecryptKey(record.EncryptedPrivateKey, key));
+        try
+        {
+            var ecdsa = ECDsa.Create();
+            ecdsa.ImportPkcs8PrivateKey(keyBytes, out _);
+            return ecdsa;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(keyBytes);
+        }
     }
 
     /// <summary>加载 RSA 私钥（RSA-2048/RS256 凭据；WebAuthn 真实站点用）。</summary>
     internal RSA LoadRsaPrivateKey(PasskeyCredentialRecord record)
     {
-        var keyBytes = DecryptKey(record.EncryptedPrivateKey, _dbKeyService.GetKey());
-        var rsa = RSA.Create();
-        rsa.ImportPkcs8PrivateKey(keyBytes, out _);
-        return rsa;
+        var keyBytes = _dbKeyService.UseKey(key => DecryptKey(record.EncryptedPrivateKey, key));
+        try
+        {
+            var rsa = RSA.Create();
+            rsa.ImportPkcs8PrivateKey(keyBytes, out _);
+            return rsa;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(keyBytes);
+        }
     }
 
     /// <summary>从存储的 SPKI 检测密钥类型（RSA vs EC）。模型无算法列，按 ASN.1 AlgorithmIdentifier OID 判定（见 KeyEncoding）。</summary>
@@ -675,6 +703,16 @@ public class PasskeyService : IPasskeyApi
             privateKey = ecdsa.ExportPkcs8PrivateKey();
         }
 
+        string encryptedPrivateKey;
+        try
+        {
+            encryptedPrivateKey = _dbKeyService.UseKey(key => EncryptKey(privateKey, key));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(privateKey);
+        }
+
         var record = new PasskeyCredentialRecord
         {
             CredentialId = Base64Url(SHA256.HashData(publicKey)),
@@ -685,7 +723,7 @@ public class PasskeyService : IPasskeyApi
                 ? userHandle
                 : Base64Url(Encoding.UTF8.GetBytes(userName)),
             PublicKey = Convert.ToBase64String(publicKey),
-            EncryptedPrivateKey = EncryptKey(privateKey, _dbKeyService.GetKey()),
+            EncryptedPrivateKey = encryptedPrivateKey,
             Counter = 1,
         };
         _dbVault.PasskeyCredentials.Add(record);

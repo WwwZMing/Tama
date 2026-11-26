@@ -48,6 +48,7 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const float TargetRefreshRate = 120f;
     private KeyboardLayoutListener? _keyboardLayoutListener;
+    private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -59,6 +60,9 @@ public class MainActivity : AvaloniaMainActivity
         _keyboardLayoutListener = new KeyboardLayoutListener(this);
         Window?.DecorView?.ViewTreeObserver?.AddOnGlobalLayoutListener(_keyboardLayoutListener);
         Window?.DecorView?.Post(UpdateKeyboardInset);
+
+        _screenOffReceiver = new ScreenOffReceiver();
+        RegisterReceiver(_screenOffReceiver, new IntentFilter(Intent.ActionScreenOff));
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -74,6 +78,7 @@ public class MainActivity : AvaloniaMainActivity
         base.OnResume();
         RequestHighRefreshRate();
         AndroidPlatform.MarkResumed(this);
+        PlatformHooks.NotifyAppResumed();
         Window?.DecorView?.Post(UpdateKeyboardInset);
     }
 
@@ -93,7 +98,23 @@ public class MainActivity : AvaloniaMainActivity
         if (observer is { IsAlive: true } && _keyboardLayoutListener is not null)
             observer.RemoveOnGlobalLayoutListener(_keyboardLayoutListener);
         _keyboardLayoutListener = null;
+
+        if (_screenOffReceiver is not null)
+        {
+            try { UnregisterReceiver(_screenOffReceiver); }
+            catch { /* 已注销时忽略 */ }
+            _screenOffReceiver = null;
+        }
         base.OnDestroy();
+    }
+
+    private sealed class ScreenOffReceiver : BroadcastReceiver
+    {
+        public override void OnReceive(Context? context, Intent? intent)
+        {
+            if (intent?.Action == Intent.ActionScreenOff)
+                PlatformHooks.NotifySystemLock("屏幕已锁定，保险库已自动锁定");
+        }
     }
 
     private void UpdateKeyboardInset()

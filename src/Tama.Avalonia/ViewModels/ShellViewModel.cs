@@ -24,6 +24,7 @@ public partial class ShellViewModel : ObservableObject, IShell
 
     private readonly AppSession _session;
     private readonly ThemeService _theme;
+    private readonly AutoLockService _autoLock;
     private readonly Dictionary<AppPage, PageViewModel> _pages = new();
 
     private IVaultSyncNotifier? _notifier;
@@ -133,11 +134,13 @@ public partial class ShellViewModel : ObservableObject, IShell
     public global::Avalonia.Thickness KeyboardMargin => new(0, 0, 0, KeyboardInset.Bottom);
     public bool IsMobileTabBarVisible => !KeyboardInset.IsVisible;
 
-    public ShellViewModel(AppSession session, ThemeService theme, ShellAccessor shellAccessor)
+    public ShellViewModel(AppSession session, ThemeService theme, ShellAccessor shellAccessor, AutoLockService autoLock)
     {
         _session = session;
         _theme = theme;
+        _autoLock = autoLock;
         shellAccessor.Value = this;
+        _autoLock.AttachLockCallback(LockWithReason);
 
         NavItems = new[]
         {
@@ -330,6 +333,7 @@ public partial class ShellViewModel : ObservableObject, IShell
 
         await NavigateAsync(AppPage.Vault);
         StartClockTimer();
+        _autoLock.OnUnlocked();
         OnPropertyChanged(nameof(IsDarkTheme));
     }
 
@@ -385,8 +389,13 @@ public partial class ShellViewModel : ObservableObject, IShell
     // === 锁定 ===
 
     [RelayCommand]
-    private void Lock()
+    private void Lock() => LockWithReason("已锁定");
+
+    private void LockWithReason(string message)
     {
+        if (!IsUnlocked) return;
+
+        _autoLock.OnLocked();
         DetachSubscriptions();
         StopClockTimer();
         CloseOverlay();
@@ -396,12 +405,12 @@ public partial class ShellViewModel : ObservableObject, IShell
         _pages.Clear();
         ClockWarning = null;
 
-        // 重建会话作用域 + 清掉内存里的数据库密钥
+        // 重建会话作用域 + 清掉内存里的数据库密钥与 SQLite 连接池
         _session.Reset();
 
         IsUnlocked = false;
         _ = Unlock.RefreshAsync();
-        Toast("已锁定");
+        Toast(message);
     }
 
     void IShell.Lock() => Lock();
