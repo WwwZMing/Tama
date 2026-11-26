@@ -31,6 +31,16 @@ public partial class GeneratorViewModel : PageViewModel
     [ObservableProperty] private int _strengthScore;
 
     public string LengthText => $"{(int)Length} 位";
+    public bool IsStrong => StrengthScore >= 75;
+    public bool IsMedium => StrengthScore >= 45 && StrengthScore < 75;
+    public bool IsWeak => StrengthScore < 45;
+
+    partial void OnStrengthScoreChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsStrong));
+        OnPropertyChanged(nameof(IsMedium));
+        OnPropertyChanged(nameof(IsWeak));
+    }
 
     private IPasswordApi Passwords => _session.Services.GetRequiredService<IPasswordApi>();
 

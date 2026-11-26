@@ -201,18 +201,13 @@ public sealed class DialogService
 
         return new Border
         {
-            Classes = { "card" },
+            Classes = { "card", "dialog" },
             Padding = new Thickness(padding),
-            CornerRadius = compact ? new CornerRadius(20, 20, 0, 0) : new CornerRadius(18),
-            // 浮层浮起来靠阴影，不靠描边（和全站"控件不描边"同一条规矩）
-            BoxShadow = BoxShadows.Parse("0 16 44 0 #77000000"),
-            MaxWidth = compact ? double.PositiveInfinity : 560,
+            CornerRadius = compact ? new CornerRadius(22, 22, 0, 0) : new CornerRadius(20),
+            MaxWidth = compact ? double.PositiveInfinity : 520,
+            MinWidth = compact ? 0 : 360,
             HorizontalAlignment = compact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
-            Child = new ScrollViewer { Content = content, MaxHeight = compact ? 560 : 520 },
-            // 背景交给 "card" 类的样式（{DynamicResource TamaCardBrush}）。
-            // 这里**不要**再 FindResource 手动取：主题画刷放在 ThemeDictionaries 里，
-            // 不带 variant 的 FindResource 会返回 UnsetValue，强转 IBrush 直接抛
-            // "Unable to cast UnsetValueType to IBrush" —— 表现就是"对话框点了没反应"（实测踩过）。
+            Child = new ScrollViewer { Content = content, MaxHeight = compact ? 580 : 540 },
         };
     }
 }

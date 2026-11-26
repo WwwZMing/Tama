@@ -2,30 +2,44 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tama.Avalonia.ViewModels"
              xmlns:views="using:Tama.Avalonia.Views"
+             xmlns:root="using:Tama.Avalonia"
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.VaultView"
              x:DataType="vm:VaultViewModel">
 
     <Grid>
 
-        <!-- ==================== 桌面：列表 340 + 详情 ==================== -->
-        <!-- 列表 420：行右侧要放"文件夹 + 同步状态 + 收藏"三个标签，340 会挤 -->
-        <Grid ColumnDefinitions="420,*" ColumnSpacing="12" Margin="16,8,16,12"
+        <!-- ==================== 桌面：列表 396 + 细分隔线 + 详情 ==================== -->
+        <Grid ColumnDefinitions="396,Auto,*" Margin="12,8,16,12"
               IsVisible="{Binding !IsCompact}">
 
             <views:VaultListView Grid.Column="0" />
 
-            <Grid Grid.Column="1">
-                <TextBlock Text="从左边选一条，或新建一条。"
-                           Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           IsVisible="{Binding !HasSelection}" />
+            <Border Grid.Column="1" Classes="vdivider" Margin="8,10,12,10" />
+
+            <Grid Grid.Column="2">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                            IsVisible="{Binding !HasSelection}">
+                    <Border Classes="itembadge accent" Width="52" Height="52" CornerRadius="16">
+                        <Path Classes="icon accent" Data="{x:Static root:Icons.Vault}" Width="24" Height="24" />
+                    </Border>
+                    <StackPanel Spacing="4" HorizontalAlignment="Center">
+                        <TextBlock Text="选择一个条目" Classes="h2" HorizontalAlignment="Center" />
+                        <TextBlock Text="从左侧列表查看凭据详情，或直接新建一条" Classes="muted" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <Button Classes="secondary" Command="{Binding NewLoginCommand}" HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="icon strong" Data="{x:Static root:Icons.Plus}" Width="14" Height="14" />
+                            <TextBlock Text="新建登录" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
                 <ContentControl Content="{Binding Selected}" IsVisible="{Binding HasSelection}" />
             </Grid>
         </Grid>
 
-        <!-- ==================== 窄屏：只有列表，详情就地展开 ====================
-             原 Blazor 版就是点一行在行下展开（手风琴），比"切到第二个屏幕"少一次上下文丢失，
-             收起时列表还停在原位。 -->
+        <!-- ==================== 窄屏：单栏列表 + 就地展开 ==================== -->
         <Grid Margin="10,2,10,6" IsVisible="{Binding IsCompact}">
             <views:VaultListView />
         </Grid>

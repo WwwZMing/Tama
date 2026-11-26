@@ -74,6 +74,15 @@ public sealed partial class CipherRow : ObservableObject
     /// 而装饰一多，列表就显土——真正需要区分的只有笔记/卡片/身份。
     /// </summary>
     public bool ShowTypeIcon => Dto.Type != 1;
+    public bool ShowMonogram => Dto.Type == 1;
+    public string Monogram
+    {
+        get
+        {
+            var trimmed = Name.Trim();
+            return string.IsNullOrEmpty(trimmed) ? "?" : char.ToUpperInvariant(trimmed[0]).ToString();
+        }
+    }
 
     /// <summary>
     /// 第二行：用户名 · 文件夹 · TOTP，能拼就拼成**一行灰字**。
@@ -432,7 +441,9 @@ public partial class VaultViewModel : PageViewModel
         IsEmpty = Rows.Count == 0;
         Summary = Rows.Count == 0
             ? ""
-            : $"共 {Rows.Count} 条" + (response.Facets.Total > Rows.Count ? $"（库里 {response.Facets.Total} 条）" : "");
+            : response.Facets.Total > Rows.Count
+                ? $"{Rows.Count} / {response.Facets.Total} 条"
+                : $"{Rows.Count} 条";
 
         HasFilters = _types.Count > 0 || _folders.Count > 0 || _hasTotp || _hasPasskey;
 

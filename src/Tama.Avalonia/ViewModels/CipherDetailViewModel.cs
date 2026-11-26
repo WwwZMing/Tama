@@ -127,13 +127,39 @@ public partial class CipherDetailViewModel : ObservableObject
     [ObservableProperty] private int _type = 1;
     public string CipherId => _original?.Id ?? "";
     public bool IsLogin => Type == 1;
+    public bool ShowTypeIcon => Type != 1;
     public string TypeLabel => Type switch { 2 => "安全笔记", 3 => "卡片", 4 => "身份", _ => "登录" };
+    public Geometry TypeIcon => Type switch
+    {
+        2 => Icons.Note,
+        3 => Icons.Card,
+        4 => Icons.Identity,
+        _ => Icons.Globe,
+    };
+    public string Monogram
+    {
+        get
+        {
+            var trimmed = Name.Trim();
+            return string.IsNullOrEmpty(trimmed) ? "?" : char.ToUpperInvariant(trimmed[0]).ToString();
+        }
+    }
+    public Geometry FavoriteIcon => Favorite ? Icons.StarFilled : Icons.Star;
+    public bool HasSyncHint => !string.IsNullOrEmpty(SyncHint);
+    public bool IsTotpExpiring => HasTotp && TotpSecondsLeft <= 5;
 
     partial void OnTypeChanged(int value)
     {
         OnPropertyChanged(nameof(IsLogin));
+        OnPropertyChanged(nameof(ShowTypeIcon));
         OnPropertyChanged(nameof(TypeLabel));
+        OnPropertyChanged(nameof(TypeIcon));
     }
+
+    partial void OnNameChanged(string value) => OnPropertyChanged(nameof(Monogram));
+    partial void OnFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteIcon));
+    partial void OnSyncHintChanged(string? value) => OnPropertyChanged(nameof(HasSyncHint));
+    partial void OnTotpSecondsLeftChanged(int value) => OnPropertyChanged(nameof(IsTotpExpiring));
 
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private string _name = "";

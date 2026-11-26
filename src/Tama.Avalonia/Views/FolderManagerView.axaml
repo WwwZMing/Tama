@@ -4,17 +4,17 @@
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.FolderManagerView"
              x:DataType="vm:FolderManagerViewModel"
-             MaxWidth="420">
+             MaxWidth="440">
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="14">
 
         <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="文件夹" Classes="h2" VerticalAlignment="Center" />
+            <TextBlock Text="管理文件夹" Classes="h2" FontSize="17" VerticalAlignment="Center" />
             <Button Grid.Column="1" Classes="ghost" Content="关闭" Command="{Binding CloseCommand}" />
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox Classes="field" Text="{Binding NewName}" PlaceholderText="新文件夹名称" />
+            <TextBox Classes="field" Text="{Binding NewName}" PlaceholderText="输入新文件夹名称" />
             <Button Grid.Column="1" Classes="primary" Content="新建"
                     Command="{Binding AddCommand}" IsEnabled="{Binding !IsBusy}" />
         </Grid>
@@ -25,9 +25,9 @@
         <ItemsControl ItemsSource="{Binding Rows}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FolderRowViewModel">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,8">
                         <TextBox Classes="field" Text="{Binding Name}" />
-                        <Button Grid.Column="1" Classes="ghost" Content="改名"
+                        <Button Grid.Column="1" Classes="secondary" Content="改名"
                                 Command="{Binding SaveCommand}" IsEnabled="{Binding CanRename}" />
                         <Button Grid.Column="2" Classes="danger" Content="删除" Command="{Binding DeleteCommand}" />
                     </Grid>
@@ -35,7 +35,7 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <TextBlock Text="删除文件夹不会删掉里面的条目，它们会变成「未分类」。"
+        <TextBlock Text="删除文件夹不会删掉里面的条目，它们会移回「未分类」。"
                    Classes="muted" />
     </StackPanel>
 </UserControl>

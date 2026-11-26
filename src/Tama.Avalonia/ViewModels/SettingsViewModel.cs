@@ -31,11 +31,32 @@ public partial class SettingsViewModel : PageViewModel
         _themeMode = theme.Current.ToString().ToLowerInvariant();
     }
 
+    [ObservableProperty] private int _selectedTab;
     [ObservableProperty] private string _themeMode;
     [ObservableProperty] private string _clockStatus = "尚未校时";
     [ObservableProperty] private string? _clockSource;
     [ObservableProperty] private string _gcLabel = GcDiagnostics.Describe();
     [ObservableProperty] private string _version = typeof(SettingsViewModel).Assembly.GetName().Version?.ToString() ?? "1.0.0";
+
+    public bool IsGeneralTab => SelectedTab == 0;
+    public bool IsSecurityTab => SelectedTab == 1;
+    public bool IsBackupTab => SelectedTab == 2;
+    public bool IsAboutTab => SelectedTab == 3;
+
+    partial void OnSelectedTabChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsGeneralTab));
+        OnPropertyChanged(nameof(IsSecurityTab));
+        OnPropertyChanged(nameof(IsBackupTab));
+        OnPropertyChanged(nameof(IsAboutTab));
+    }
+
+    [RelayCommand]
+    private void SelectTab(string? tab)
+    {
+        if (int.TryParse(tab, out var index) && index is >= 0 and <= 3)
+            SelectedTab = index;
+    }
 
     public string DataDir => AppPaths.DataDir;
     public bool IsSystemTheme => ThemeMode == "system";
@@ -439,6 +460,7 @@ public partial class SettingsViewModel : PageViewModel
     [RelayCommand]
     private async Task StartRecoveryKitAsync()
     {
+        SelectedTab = 1;
         if (IsRecoveryBusy) return;
         IsRecoveryBusy = true;
         RecoveryMessage = null;
@@ -539,6 +561,7 @@ public partial class SettingsViewModel : PageViewModel
     [RelayCommand]
     private void BeginSetRecoveryPassphrase()
     {
+        SelectedTab = 1;
         RecoveryPassphrase = "";
         RecoveryPassphraseMessage = null;
         RecoveryPassphraseError = null;
@@ -607,6 +630,7 @@ public partial class SettingsViewModel : PageViewModel
     [RelayCommand]
     private async Task BeginTrustedDevicePairingAsync()
     {
+        SelectedTab = 1;
         if (IsRecoveryBusy) return;
 
         TrustedDevicePairingError = null;
@@ -957,10 +981,7 @@ public partial class SettingsViewModel : PageViewModel
     /// </summary>
     internal void ApplyPickedBackup(string name, byte[] data, VaultImportPreview preview)
     {
-        // ⚠ 顺序是**功能本身**，不是风格：CanRestore 的刷新挂在 ImportPreview 的变更通知上，
-        //   所以 _pendingBackup 必须先落地。反过来写（先赋预览、后赋字节）的话，通知那一刻
-        //   CanRestore 读到的还是 null → 按钮被绑成禁用，而且之后没有任何通知再来纠正它：
-        //   界面上就是"文件信息全都对，唯独「开始还原」永远是灰的"（用户 2026-11-14 报的正是这个）。
+        SelectedTab = 2;
         _pendingBackup = preview.IsTamaVault ? data : null;
         RestoreFileName = name;
         ImportPreview = preview;

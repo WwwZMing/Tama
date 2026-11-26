@@ -2,88 +2,158 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tama.Avalonia.ViewModels"
              xmlns:ct="using:Tama.Core.Contracts"
+             xmlns:root="using:Tama.Avalonia"
+             xmlns:controls="using:Tama.Avalonia.Views.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.WatchtowerView"
              x:DataType="vm:WatchtowerViewModel">
 
-    <!-- pagepane：手机上给滚动内容末尾留出底栏的空白（样式见 Styles/Tama.axaml，桌面不受影响） -->
     <ScrollViewer>
         <StackPanel Classes="pagepane" Spacing="16">
 
-            <!-- 标题与动作**分两行**：挤在同一行时副标题会被按钮压住（412 宽下直接重叠，实测） -->
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="安全卫士" Classes="h1" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="secondary" Content="重新分析" VerticalAlignment="Center"
-                        Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" />
+                <StackPanel Spacing="3">
+                    <TextBlock Text="安全卫士" Classes="h1" />
+                    <TextBlock Text="检测弱密码、重复使用、撞库泄露、未开启 2FA 与不安全链接" Classes="muted" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="secondary" VerticalAlignment="Center"
+                        Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                        <TextBlock Text="重新分析" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </Grid>
-            <TextBlock Text="弱密码 / 重复使用 / 撞库泄露 / 未开 2FA / 不安全条目"
-                       Classes="muted" Margin="0,-10,0,0" />
 
             <TextBlock Text="{Binding Error}" Classes="error"
                        IsVisible="{Binding Error, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
 
-            <!-- 评分 + 五个计数在**同一张卡**里：以前是"卡片里再摆六张小卡片"，
-                 一眼就是仪表盘式的廉价。数字之间靠留白分组，不靠边框。 -->
-            <Border Classes="card">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="26">
-                    <StackPanel Spacing="0" VerticalAlignment="Center" MinWidth="92">
-                        <TextBlock Text="{Binding ScoreText}" FontSize="44" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ScoreCaption}" Classes="muted" />
-                    </StackPanel>
+            <!-- 评分圆环 Hero 卡 -->
+            <Border Classes="card" Padding="22,20">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22">
+                    <Grid Width="84" Height="84" VerticalAlignment="Center">
+                        <controls:TotpRing Width="84" Height="84" StrokeThickness="7"
+                                           Progress="0"
+                                           TrackBrush="{DynamicResource TamaFieldBrush}"
+                                           IsVisible="{Binding !IsLoaded}" />
+                        <controls:TotpRing Width="84" Height="84" StrokeThickness="7"
+                                           Progress="{Binding ScoreProgress}"
+                                           RingBrush="{DynamicResource TamaOkBrush}"
+                                           TrackBrush="{DynamicResource TamaFieldBrush}"
+                                           IsVisible="{Binding IsScoreOk}" />
+                        <controls:TotpRing Width="84" Height="84" StrokeThickness="7"
+                                           Progress="{Binding ScoreProgress}"
+                                           RingBrush="{DynamicResource TamaWarnBrush}"
+                                           TrackBrush="{DynamicResource TamaFieldBrush}"
+                                           IsVisible="{Binding IsScoreWarn}" />
+                        <controls:TotpRing Width="84" Height="84" StrokeThickness="7"
+                                           Progress="{Binding ScoreProgress}"
+                                           RingBrush="{DynamicResource TamaDangerBrush}"
+                                           TrackBrush="{DynamicResource TamaFieldBrush}"
+                                           IsVisible="{Binding IsScoreDanger}" />
+                        <TextBlock Text="{Binding ScoreText}" FontSize="26" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
 
-                    <UniformGrid Grid.Column="1" Columns="3" Rows="2" HorizontalAlignment="Left">
-                        <StackPanel Margin="0,4,22,10">
-                            <TextBlock Text="{Binding TotalItems}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="条目" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Margin="0,4,22,10">
-                            <TextBlock Text="{Binding Weak}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="弱密码" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Margin="0,4,22,10">
-                            <TextBlock Text="{Binding Reused}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="重复使用" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Margin="0,4,22,0">
-                            <TextBlock Text="{Binding Breached}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="已泄露" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Margin="0,4,22,0">
-                            <TextBlock Text="{Binding No2Fa}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="无 2FA" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Margin="0,4,22,0">
-                            <TextBlock Text="{Binding Unsecure}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="不安全" Classes="muted" />
-                        </StackPanel>
-                    </UniformGrid>
+                    <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                        <TextBlock Text="安全评分" Classes="h2" FontSize="17" />
+                        <TextBlock Text="{Binding ScoreCaption}" FontSize="14" FontWeight="Medium" />
+                        <TextBlock Text="{Binding TotalSummaryText}" Classes="muted" />
+                    </StackPanel>
                 </Grid>
             </Border>
 
-            <TextBlock Text="正在分析（撞库检测需要联网，通常几秒）…" Classes="muted"
-                       IsVisible="{Binding IsBusy}" />
-            <TextBlock Text="没有发现问题。" Classes="muted"
-                       IsVisible="{Binding ShowNoIssues}" />
+            <!-- 统计指标网格 -->
+            <UniformGrid Columns="3">
+                <Border Classes="card" Padding="16,14" Margin="0,0,10,10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Breached}" Classes="metric"
+                                   Classes.danger="{Binding HasBreached}"
+                                   Classes.muted="{Binding NoBreached}" />
+                        <TextBlock Text="撞库泄露" Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="16,14" Margin="0,0,10,10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Weak}" Classes="metric"
+                                   Classes.warn="{Binding HasWeak}"
+                                   Classes.muted="{Binding NoWeak}" />
+                        <TextBlock Text="弱密码" Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="16,14" Margin="0,0,0,10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Reused}" Classes="metric"
+                                   Classes.warn="{Binding HasReused}"
+                                   Classes.muted="{Binding NoReused}" />
+                        <TextBlock Text="重复使用" Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="16,14" Margin="0,0,10,0">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding No2Fa}" Classes="metric" />
+                        <TextBlock Text="未开 2FA" Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="16,14" Margin="0,0,10,0">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Unsecure}" Classes="metric" />
+                        <TextBlock Text="不安全链接" Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card" Padding="16,14" Margin="0">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding TotalItems}" Classes="metric" />
+                        <TextBlock Text="总条目" Classes="muted" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
 
-            <!-- 问题列表：**一张卡里若干行**，行间一条分隔线。
-                 以前每条问题一张卡 + 8px 间距，20 条就是 20 个盒子。 -->
-            <Border Classes="card" Padding="0" ClipToBounds="True"
-                    IsVisible="{Binding HasIssues}">
-                <ItemsControl ItemsSource="{Binding Issues}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="ct:SecurityIssueDto">
-                            <Border Padding="15,12"
-                                    BorderThickness="0,0,0,1"
-                                    BorderBrush="{DynamicResource TamaSeparatorBrush}">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{Binding CipherName}" FontSize="14" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Description}" Classes="muted" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+            <Border Classes="card" Padding="18,16" IsVisible="{Binding IsBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Classes="icon accent" Data="{x:Static root:Icons.Shield}" Width="18" Height="18" />
+                    <TextBlock Text="正在分析安全状态（撞库检测需要联网，通常几秒）…" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
             </Border>
+
+            <Border Classes="card" Padding="24" IsVisible="{Binding ShowNoIssues}">
+                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                    <Border Classes="itembadge ok" Width="44" Height="44" CornerRadius="14">
+                        <Path Classes="icon" Data="{x:Static root:Icons.Check}" Width="22" Height="22" />
+                    </Border>
+                    <TextBlock Text="没有发现安全问题" Classes="h2" HorizontalAlignment="Center" />
+                    <TextBlock Text="你的所有条目当前状态良好" Classes="muted" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <!-- 问题清单 -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasIssues}">
+                <TextBlock Text="问题清单" Classes="h2" Margin="2,4,0,0" />
+                <Border Classes="grouped">
+                    <ItemsControl ItemsSource="{Binding Issues}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="ct:SecurityIssueDto">
+                                <Border Padding="16,13"
+                                        BorderThickness="0,0,0,1"
+                                        BorderBrush="{DynamicResource TamaSeparatorBrush}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <Border Classes="itembadge warn" Width="32" Height="32" CornerRadius="9">
+                                            <Path Classes="icon" Data="{x:Static root:Icons.Alert}" Width="16" Height="16" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CipherName}" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Description}" Classes="muted" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Classes="status warn" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Type}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

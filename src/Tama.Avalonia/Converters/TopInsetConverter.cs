@@ -38,8 +38,11 @@ public sealed class MobileListInsetConverter : IMultiValueConverter
 
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
+        if (values.Count == 1 && values[0] is bool onlyCompact)
+            return new Thickness(0, 2, 0, onlyCompact ? BottomInset : 8);
+
         var top = values.Count > 0 && values[0] is double h && h > 0 ? h + 6 : 0;
         var compact = values.Count > 1 && values[1] is true;
-        return new Thickness(0, top, 0, compact ? BottomInset : 0);
+        return new Thickness(0, top, 0, compact ? BottomInset : 8);
     }
 }

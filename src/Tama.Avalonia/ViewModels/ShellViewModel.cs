@@ -110,6 +110,7 @@ public partial class ShellViewModel : ObservableObject, IShell
 
     /// <summary>侧栏底部那颗按钮的文案：显示"点一下会切到什么"，而不是当前状态。</summary>
     public string ThemeToggleLabel => _theme.IsDark ? "浅色模式" : "深色模式";
+    public Geometry ThemeToggleIcon => _theme.IsDark ? Icons.Sun : Icons.Moon;
 
     /// <summary>深/浅直接互切（跟随系统仍然在设置页里选，这里不做三态循环）。</summary>
     [RelayCommand]
@@ -117,6 +118,7 @@ public partial class ShellViewModel : ObservableObject, IShell
     {
         _theme.Apply(_theme.IsDark ? ThemeService.Mode.Light : ThemeService.Mode.Dark);
         OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeToggleIcon));
         OnPropertyChanged(nameof(IsDarkTheme));
     }
 
@@ -331,6 +333,8 @@ public partial class ShellViewModel : ObservableObject, IShell
         await NavigateAsync(AppPage.Vault);
         StartClockTimer();
         OnPropertyChanged(nameof(IsDarkTheme));
+        OnPropertyChanged(nameof(ThemeToggleLabel));
+        OnPropertyChanged(nameof(ThemeToggleIcon));
     }
 
     // === 导航 ===

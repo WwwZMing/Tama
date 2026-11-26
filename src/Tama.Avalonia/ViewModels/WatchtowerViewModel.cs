@@ -37,24 +37,62 @@ public partial class WatchtowerViewModel : PageViewModel
 
     /// <summary>还没出结果时不要显示 0——"0 分 · 风险较高"会被误读成"库很危险"。</summary>
     public string ScoreText => IsLoaded ? $"{Math.Round(Score)}" : "—";
-    public string ScoreCaption => !IsLoaded ? "还没分析" : Score switch
+    public double ScoreProgress => IsLoaded ? Math.Clamp(Score / 100.0, 0, 1) : 0;
+    public bool IsScoreOk => IsLoaded && Score >= 80;
+    public bool IsScoreWarn => IsLoaded && Score >= 45 && Score < 80;
+    public bool IsScoreDanger => IsLoaded && Score < 45;
+    public bool HasBreached => Breached > 0;
+    public bool HasWeak => Weak > 0;
+    public bool HasReused => Reused > 0;
+    public bool NoBreached => Breached == 0;
+    public bool NoWeak => Weak == 0;
+    public bool NoReused => Reused == 0;
+    public string TotalSummaryText => IsLoaded ? $"共分析 {TotalItems} 个条目" : "正在检查弱密码、重复密码与撞库风险…";
+
+    public string ScoreCaption => !IsLoaded ? "正在分析" : Score switch
     {
-        >= 90 => "很安全",
-        >= 70 => "还可以，有几处要修",
-        >= 40 => "有明显问题",
-        _ => "风险较高",
+        >= 90 => "非常安全",
+        >= 70 => "良好，有少量可优化项",
+        >= 40 => "存在明显安全隐患",
+        _ => "风险较高，建议尽快处理",
     };
 
     partial void OnScoreChanged(double value)
     {
         OnPropertyChanged(nameof(ScoreText));
+        OnPropertyChanged(nameof(ScoreProgress));
+        OnPropertyChanged(nameof(IsScoreOk));
+        OnPropertyChanged(nameof(IsScoreWarn));
+        OnPropertyChanged(nameof(IsScoreDanger));
         OnPropertyChanged(nameof(ScoreCaption));
     }
 
     partial void OnIsLoadedChanged(bool value)
     {
         OnPropertyChanged(nameof(ScoreText));
+        OnPropertyChanged(nameof(ScoreProgress));
+        OnPropertyChanged(nameof(IsScoreOk));
+        OnPropertyChanged(nameof(IsScoreWarn));
+        OnPropertyChanged(nameof(IsScoreDanger));
         OnPropertyChanged(nameof(ScoreCaption));
+        OnPropertyChanged(nameof(TotalSummaryText));
+    }
+
+    partial void OnTotalItemsChanged(int value) => OnPropertyChanged(nameof(TotalSummaryText));
+    partial void OnBreachedChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasBreached));
+        OnPropertyChanged(nameof(NoBreached));
+    }
+    partial void OnWeakChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasWeak));
+        OnPropertyChanged(nameof(NoWeak));
+    }
+    partial void OnReusedChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasReused));
+        OnPropertyChanged(nameof(NoReused));
     }
 
     private IWatchtowerApi Watchtower => _session.Services.GetRequiredService<IWatchtowerApi>();

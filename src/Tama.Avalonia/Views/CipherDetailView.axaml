@@ -6,78 +6,91 @@
              x:Class="Tama.Avalonia.Views.CipherDetailView"
              x:DataType="vm:CipherDetailViewModel">
 
-    <Border Classes="panel" Classes.inline="{Binding IsCompact}" Padding="18">
+    <Border Classes="panel" Classes.inline="{Binding IsCompact}" Padding="16,10,12,12">
         <DockPanel>
 
-            <!-- 头部：标题 + 操作。
-                 操作放在**独立一行**而不是和标题抢同一行：手机上是"就地展开"，
-                 可用宽度只有 ~330px，标题和三个按钮并排会把标题挤成竖排（实测很难看）。 -->
-            <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+            <!-- 头部 -->
+            <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,14">
 
-                <!-- 浮层（手机新建条目）必须有**看得见的关闭入口**：
-                     表单很长，保存/取消在滚动区最底部，用户滚到一半时确实"关不掉"（用户实测）。
-                     X 走 CancelCommand，语义等同底部那颗"取消"。 -->
+                <!-- 浮层（手机新建条目）关闭入口 -->
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsInOverlay}">
                     <TextBlock Text="{Binding OverlayTitle}" Classes="h2" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Classes="ghost" Padding="8,4"
+                    <Button Grid.Column="1" Classes="iconbtn"
                             Command="{Binding CancelCommand}"
                             ToolTip.Tip="关闭" AutomationProperties.Name="关闭">
                         <Path Classes="icon" Data="{x:Static root:Icons.Close}" Width="14" Height="14" />
                     </Button>
                 </Grid>
-                <!-- 窄屏（就地展开）不重复标题：上面的列表行已经写着名称、文件夹、同步状态了 -->
-                <StackPanel Spacing="2" IsVisible="{Binding !IsCompact}">
-                    <TextBlock Text="{Binding Name}" Classes="h1" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding TypeLabel}" Classes="muted" />
-                        <TextBlock Text="已收藏" Classes="muted" IsVisible="{Binding Favorite}" />
-                        <TextBlock Text="{Binding SyncHint}" Classes="muted" />
-                    </StackPanel>
-                </StackPanel>
 
-                <StackPanel Classes="actions" Orientation="Horizontal" Spacing="6"
-                            HorizontalAlignment="Right" IsVisible="{Binding !IsCompact}">
-                    <Button Classes="ghost" Command="{Binding ToggleFavoriteCommand}"
-                            IsVisible="{Binding !IsEditing}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Path Classes="icon" Data="{x:Static root:Icons.Star}" Width="14" Height="14" />
-                        <TextBlock Text="收藏" VerticalAlignment="Center" />
+                <!-- 桌面单行头部：图标徽章 + 标题与元信息在左，操作按钮在右 -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
+                    <Border Classes="itembadge accent" Width="42" Height="42" CornerRadius="12" VerticalAlignment="Center">
+                        <Panel>
+                            <TextBlock Text="{Binding Monogram}" FontSize="17" FontWeight="Bold"
+                                       Foreground="{DynamicResource TamaAccentBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       IsVisible="{Binding IsLogin}" />
+                            <Path Classes="icon accent" Data="{Binding TypeIcon}" Width="20" Height="20"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  IsVisible="{Binding ShowTypeIcon}" />
+                        </Panel>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" Classes="h1" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="status">
+                                <TextBlock Text="{Binding TypeLabel}" />
+                            </Border>
+                            <Border Classes="status warn" IsVisible="{Binding HasSyncHint}">
+                                <TextBlock Text="{Binding SyncHint}" />
+                            </Border>
+                            <Border Classes="status warn" IsVisible="{Binding Favorite}">
+                                <TextBlock Text="已收藏" />
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
-                </Button>
-                    <Button Classes="ghost" Command="{Binding BeginEditCommand}"
-                            IsVisible="{Binding !IsEditing}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Path Classes="icon" Data="{x:Static root:Icons.Edit}" Width="14" Height="14" />
-                        <TextBlock Text="编辑" VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="2" Classes="actions" Orientation="Horizontal" Spacing="6"
+                                VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Classes="iconbtn" Command="{Binding ToggleFavoriteCommand}"
+                                IsVisible="{Binding !IsEditing}"
+                                ToolTip.Tip="收藏 / 取消收藏" AutomationProperties.Name="收藏">
+                            <Path Classes="icon" Data="{Binding FavoriteIcon}" Width="16" Height="16" />
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding BeginEditCommand}"
+                                IsVisible="{Binding !IsEditing}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Edit}" Width="14" Height="14" />
+                                <TextBlock Text="编辑" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="primary" Command="{Binding SaveCommand}"
+                                IsVisible="{Binding IsEditing}" IsEnabled="{Binding !IsBusy}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Path Classes="icon" Data="{x:Static root:Icons.Save}" Width="14" Height="14" />
+                                <TextBlock Text="保存" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding CancelCommand}"
+                                IsVisible="{Binding IsEditing}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Close}" Width="14" Height="14" />
+                                <TextBlock Text="取消" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="danger" Command="{Binding DeleteCommand}"
+                                IsVisible="{Binding !IsNew}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="14" Height="14" />
+                                <TextBlock Text="删除" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </Button>
-                    <Button Classes="primary" Command="{Binding SaveCommand}"
-                            IsVisible="{Binding IsEditing}" IsEnabled="{Binding !IsBusy}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Path Classes="icon" Data="{x:Static root:Icons.Save}" Width="14" Height="14" />
-                        <TextBlock Text="保存" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                    <Button Classes="ghost" Command="{Binding CancelCommand}"
-                            IsVisible="{Binding IsEditing}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Path Classes="icon" Data="{x:Static root:Icons.Close}" Width="14" Height="14" />
-                        <TextBlock Text="取消" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                    <Button Classes="danger" Command="{Binding DeleteCommand}"
-                            IsVisible="{Binding !IsNew}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="14" Height="14" />
-                        <TextBlock Text="删除" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                </StackPanel>
+                </Grid>
             </StackPanel>
 
-            <!-- 窄屏编辑态：保存/取消**钉在顶部**（桌面用顶栏那一组）。
-                 ⚠ 不能钉底部：手机底栏是浮在内容上的胶囊，会在"就地展开"的详情里把它压住
-                 （实测截图上 保存 按钮整个被胶囊盖住）。顶部永远没有东西遮。 -->
+            <!-- 窄屏编辑态操作栏钉在顶部 -->
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8"
                         HorizontalAlignment="Right" Margin="0,0,0,10"
                         IsVisible="{Binding ShowCompactEditBar}">
@@ -92,96 +105,116 @@
             <ScrollViewer>
                 <StackPanel Spacing="12" Margin="0,0,4,0">
 
-                    <!-- === 只读 === -->
+                    <!-- ==================== 桌面：只读视图 ==================== -->
                     <StackPanel Spacing="12" IsVisible="{Binding ShowDesktopReadOnly}">
 
-                        <Border Classes="card" Padding="14" IsVisible="{Binding HasTotp}">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="验证码" Classes="muted" />
-                                    <TextBlock Text="{Binding TotpDisplay}" FontSize="26" Classes="mono" />
-                                    <ProgressBar Value="{Binding TotpSecondsLeft}" Maximum="30" Height="3" />
+                        <!-- 验证码卡片 -->
+                        <Border Classes="card" Padding="18,16" IsVisible="{Binding HasTotp}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Path Classes="icon" Data="{x:Static root:Icons.Clock}" Width="14" Height="14" />
+                                        <TextBlock Text="一次性验证码" Classes="fieldlabel" Margin="0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding TotpDisplay}" Classes="mono"
+                                               Classes.expiring="{Binding IsTotpExpiring}"
+                                               FontSize="28" FontWeight="Bold" LetterSpacing="1.5" />
+                                    <ProgressBar Value="{Binding TotpSecondsLeft}" Maximum="30" Height="4"
+                                                 Classes.warn="{Binding IsTotpExpiring}" />
                                 </StackPanel>
-                                <Button Grid.Column="1" Classes="ghost copy" VerticalAlignment="Center" Command="{Binding CopyTotpCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="12" Height="12" />
-                                        <TextBlock Text="复制" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="secondary" VerticalAlignment="Center"
+                                        Command="{Binding CopyTotpCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Path Classes="icon strong" Data="{x:Static root:Icons.Copy}" Width="14" Height="14" />
+                                        <TextBlock Text="复制验证码" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
                         </Border>
 
-                        <Border Classes="card" Padding="14">
-                            <StackPanel Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsLogin}">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="用户名" Classes="muted" />
-                                        <TextBlock Text="{Binding Username}" />
+                        <!-- 凭据分组卡片（带细分隔线与字段图标） -->
+                        <Border Classes="grouped" IsVisible="{Binding IsLogin}">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13">
+                                    <Path Classes="fieldicon" Data="{x:Static root:Icons.User}" Margin="0,3,12,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                        <TextBlock Text="用户名" Classes="fieldlabel" />
+                                        <TextBlock Text="{Binding Username}" Classes="fieldvalue" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Classes="ghost copy" VerticalAlignment="Center" Command="{Binding CopyUsernameCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="12" Height="12" />
-                                        <TextBlock Text="复制" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
+                                    <Button Grid.Column="2" Classes="copy" VerticalAlignment="Center"
+                                            Command="{Binding CopyUsernameCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="13" Height="13" />
+                                            <TextBlock Text="复制" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
 
-                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsLogin}">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="密码" Classes="muted" />
-                                        <TextBlock Text="{Binding PasswordDisplay}" FontSize="15" TextWrapping="NoWrap" />
+                                <Border Classes="separator" Margin="44,0,0,0" />
+
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13">
+                                    <Path Classes="fieldicon" Data="{x:Static root:Icons.Lock}" Margin="0,3,12,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                        <TextBlock Text="密码" Classes="fieldlabel" />
+                                        <TextBlock Text="{Binding PasswordDisplay}" Classes="fieldvalue password"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                    <Button Classes="ghost copy" Command="{Binding TogglePasswordVisibleCommand}"
-                                            ToolTip.Tip="显示 / 隐藏密码" AutomationProperties.Name="显示或隐藏密码">
-                                        <Path Classes="icon" Data="{Binding PasswordEyeIcon}" Width="13" Height="13" />
-                                    </Button>
-                                    <Button Classes="ghost copy" Command="{Binding CopyPasswordCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="12" Height="12" />
-                                        <TextBlock Text="复制" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    </Button>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button Classes="copy" Command="{Binding TogglePasswordVisibleCommand}"
+                                                ToolTip.Tip="显示 / 隐藏密码" AutomationProperties.Name="显示或隐藏密码">
+                                            <Path Classes="icon" Data="{Binding PasswordEyeIcon}" Width="14" Height="14" />
+                                        </Button>
+                                        <Button Classes="copy" Command="{Binding CopyPasswordCommand}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="13" Height="13" />
+                                                <TextBlock Text="复制" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
 
-                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsLogin}">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="网址" Classes="muted" />
-                                        <TextBlock Text="{Binding Uri}" TextTrimming="CharacterEllipsis" />
+                                <Border Classes="separator" Margin="44,0,0,0" IsVisible="{Binding HasUri}" />
+
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13" IsVisible="{Binding HasUri}">
+                                    <Path Classes="fieldicon" Data="{x:Static root:Icons.Globe}" Margin="0,3,12,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                        <TextBlock Text="网址" Classes="fieldlabel" />
+                                        <TextBlock Text="{Binding Uri}" Classes="fieldvalue" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Classes="ghost copy" VerticalAlignment="Center" Command="{Binding CopyUriCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="12" Height="12" />
-                                        <TextBlock Text="复制" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
+                                    <Button Grid.Column="2" Classes="copy" VerticalAlignment="Center"
+                                            Command="{Binding CopyUriCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="13" Height="13" />
+                                            <TextBlock Text="复制" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <Border Classes="card" Padding="14" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="备注" Classes="muted" />
-                                <TextBlock Text="{Binding Notes}" />
+                        <!-- 备注卡片 -->
+                        <Border Classes="card" Padding="16,14"
+                                IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Note}" Width="14" Height="14" />
+                                    <TextBlock Text="备注" Classes="fieldlabel" Margin="0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Notes}" Classes="fieldvalue" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
-                    <!-- ==================== 手机：iOS inset grouped list ====================
-                         一个容器装若干行、行与行之间用内缩分隔线切开，而不是"每行一张卡片"。
-                         复制按钮贴着它作用的那个值（Apple: 控件放在它影响的对象旁边），
-                         所以不再需要顶部那排"复制密码/复制账号"的快捷条。 -->
+                    <!-- ==================== 手机：iOS inset grouped 就地展开 ==================== -->
                     <StackPanel Spacing="0" IsVisible="{Binding ShowCompactReadOnly}" Margin="0,-2,0,0">
 
                         <Border Classes="grouped">
                             <StackPanel>
 
-                                <!-- 账号 -->
                                 <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasUsername}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
-                                          Data="{x:Static root:Icons.User}" Margin="14,9,10,0" />
-                                    <StackPanel Grid.Column="1" Margin="0,6,8,6">
+                                          Data="{x:Static root:Icons.User}" Margin="14,10,10,0" />
+                                    <StackPanel Grid.Column="1" Margin="0,7,8,7">
                                         <TextBlock Text="账号" Classes="fieldlabel" />
                                         <TextBlock Text="{Binding Username}" Classes="fieldvalue" />
                                     </StackPanel>
@@ -196,13 +229,13 @@
 
                                 <Border Classes="separator" IsVisible="{Binding HasUsername}" />
 
-                                <!-- 密码：默认点状，眼睛可揭示原文 -->
                                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsVisible="{Binding IsLogin}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
-                                          Data="{x:Static root:Icons.Lock}" Margin="14,9,10,0" />
-                                    <StackPanel Grid.Column="1" Margin="0,6,8,6">
+                                          Data="{x:Static root:Icons.Lock}" Margin="14,10,10,0" />
+                                    <StackPanel Grid.Column="1" Margin="0,7,8,7">
                                         <TextBlock Text="密码" Classes="fieldlabel" />
                                         <TextBlock Text="{Binding PasswordDisplay}" Classes="fieldvalue password"
+                                                   LetterSpacing="0.8"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                     <Button Grid.Column="2" Classes="action" VerticalAlignment="Stretch"
@@ -223,13 +256,12 @@
                                     </Button>
                                 </Grid>
 
-                                <Border Classes="separator" IsVisible="{Binding IsLogin}" />
+                                <Border Classes="separator" IsVisible="{Binding HasUri}" />
 
-                                <!-- 网址 -->
                                 <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasUri}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
-                                          Data="{x:Static root:Icons.Globe}" Margin="14,9,10,0" />
-                                    <StackPanel Grid.Column="1" Margin="0,6,8,6">
+                                          Data="{x:Static root:Icons.Globe}" Margin="14,10,10,0" />
+                                    <StackPanel Grid.Column="1" Margin="0,7,8,7">
                                         <TextBlock Text="网址" Classes="fieldlabel" />
                                         <TextBlock Text="{Binding Uri}" Classes="fieldvalue"
                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
@@ -243,18 +275,19 @@
                                     </Button>
                                 </Grid>
 
-                                <!-- 验证码：值最重，字号放大 + 倒计时细线 -->
                                 <StackPanel IsVisible="{Binding HasTotp}">
                                     <Border Classes="separator" IsVisible="{Binding HasUri}" />
                                     <Grid ColumnDefinitions="Auto,*,Auto">
                                         <Path Grid.Column="0" Classes="icon fieldicon"
-                                              Data="{x:Static root:Icons.Clock}" Margin="14,9,10,0" />
-                                        <StackPanel Grid.Column="1" Margin="0,6,8,6">
+                                              Data="{x:Static root:Icons.Clock}" Margin="14,10,10,0" />
+                                        <StackPanel Grid.Column="1" Margin="0,7,8,7">
                                             <TextBlock Text="验证码" Classes="fieldlabel" />
-                                            <TextBlock Text="{Binding TotpDisplay}" FontSize="21"
-                                                       Classes="mono" LetterSpacing="1" />
-                                            <ProgressBar Value="{Binding TotpSecondsLeft}" Maximum="30" Height="2"
-                                                         Margin="0,4,0,0" />
+                                            <TextBlock Text="{Binding TotpDisplay}" FontSize="20" FontWeight="SemiBold"
+                                                       Classes="mono" Classes.expiring="{Binding IsTotpExpiring}"
+                                                       LetterSpacing="1" />
+                                            <ProgressBar Value="{Binding TotpSecondsLeft}" Maximum="30" Height="3"
+                                                         Classes.warn="{Binding IsTotpExpiring}"
+                                                         Margin="0,5,0,0" />
                                         </StackPanel>
                                         <Button Grid.Column="2" Classes="action" Margin="0,0,8,0"
                                                 VerticalAlignment="Stretch" Command="{Binding CopyTotpCommand}">
@@ -271,15 +304,14 @@
                         <StackPanel IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                             <TextBlock Text="备注" Classes="fieldlabel" Margin="4,10,0,5" />
                             <Border Classes="grouped">
-                                <TextBlock Text="{Binding Notes}" Classes="fieldvalue" Margin="14,8" />
+                                <TextBlock Text="{Binding Notes}" Classes="fieldvalue" Margin="14,9" />
                             </Border>
                         </StackPanel>
 
-                        <!-- 三个操作直接排一行：不需要"操作"这种分组标题，用户不是傻子 -->
                         <StackPanel Orientation="Horizontal" Spacing="14" Margin="4,10,0,0">
                             <Button Classes="action muted" Command="{Binding ToggleFavoriteCommand}" IsVisible="{Binding !IsEditing}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <Path Classes="icon" Data="{x:Static root:Icons.Star}" Width="15" Height="15" />
+                                    <Path Classes="icon" Data="{Binding FavoriteIcon}" Width="15" Height="15" />
                                     <TextBlock Text="收藏" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -298,66 +330,70 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- === 编辑 === -->
-                    <StackPanel Spacing="10" IsVisible="{Binding IsEditing}">
+                    <!-- ==================== 编辑表单 ==================== -->
+                    <Border Classes="card" IsVisible="{Binding IsEditing}">
+                        <StackPanel Spacing="12">
 
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="名称" Classes="muted" />
-                            <TextBox Classes="field" Text="{Binding Name}" PlaceholderText="例如：GitHub" />
-                        </StackPanel>
-
-                        <StackPanel Spacing="10" IsVisible="{Binding IsLogin}">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="用户名" Classes="muted" />
-                                <TextBox Classes="field" Text="{Binding Username}" />
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="名称" Classes="label" />
+                                <TextBox Classes="field" Text="{Binding Name}" PlaceholderText="例如：GitHub" />
                             </StackPanel>
 
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="密码" Classes="muted" />
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                    <TextBox Classes="field" Text="{Binding Password}"
-                                             PasswordChar="{Binding EditorPasswordChar}" />
-                                    <Button Grid.Column="1" Classes="ghost" Padding="9,6"
-                                            Command="{Binding TogglePasswordVisibleCommand}"
-                                            ToolTip.Tip="显示 / 隐藏密码" AutomationProperties.Name="显示或隐藏密码">
-                                        <Path Classes="icon" Data="{Binding PasswordEyeIcon}" Width="14" Height="14" />
-                                    </Button>
-                                    <Button Grid.Column="2" Classes="ghost" Content="生成"
-                                            Command="{Binding GeneratePasswordCommand}" />
-                                </Grid>
-                                <TextBlock Text="{Binding StrengthLabel}" Classes="muted" />
+                            <StackPanel Spacing="12" IsVisible="{Binding IsLogin}">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="用户名" Classes="label" />
+                                    <TextBox Classes="field" Text="{Binding Username}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="密码" Classes="label" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                        <TextBox Classes="field" Text="{Binding Password}"
+                                                 PasswordChar="{Binding EditorPasswordChar}" />
+                                        <Button Grid.Column="1" Classes="secondary" Padding="10,6"
+                                                Command="{Binding TogglePasswordVisibleCommand}"
+                                                ToolTip.Tip="显示 / 隐藏密码" AutomationProperties.Name="显示或隐藏密码">
+                                            <Path Classes="icon strong" Data="{Binding PasswordEyeIcon}" Width="15" Height="15" />
+                                        </Button>
+                                        <Button Grid.Column="2" Classes="secondary" Content="生成"
+                                                Command="{Binding GeneratePasswordCommand}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding StrengthLabel}" Classes="muted"
+                                               IsVisible="{Binding StrengthLabel, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="TOTP 密钥（otpauth:// 或 Base32）" Classes="label" />
+                                    <TextBox Classes="field" Text="{Binding TotpSecret}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="网址" Classes="label" />
+                                    <TextBox Classes="field" Text="{Binding Uri}" />
+                                </StackPanel>
                             </StackPanel>
 
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="TOTP 密钥（otpauth:// 或 Base32）" Classes="muted" />
-                                <TextBox Classes="field" Text="{Binding TotpSecret}" />
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="文件夹" Classes="label" />
+                                <ComboBox Classes="field" ItemsSource="{Binding FolderOptions}"
+                                          SelectedItem="{Binding SelectedFolder}"
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:FolderOption">
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
 
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="网址" Classes="muted" />
-                                <TextBox Classes="field" Text="{Binding Uri}" />
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="备注" Classes="label" />
+                                <TextBox Classes="field" Text="{Binding Notes}"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         VerticalContentAlignment="Top" Height="110" />
                             </StackPanel>
                         </StackPanel>
-
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="文件夹" Classes="muted" />
-                            <ComboBox ItemsSource="{Binding FolderOptions}"
-                                      SelectedItem="{Binding SelectedFolder}"
-                                      HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:FolderOption">
-                                        <TextBlock Text="{Binding Name}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="备注" Classes="muted" />
-                            <TextBox Classes="field" Text="{Binding Notes}"
-                                     AcceptsReturn="True" TextWrapping="Wrap" Height="110" />
-                        </StackPanel>
-                    </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

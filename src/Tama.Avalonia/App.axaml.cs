@@ -174,7 +174,7 @@ public partial class App : Application
     private void ApplySystemBarColor(IInsetsManager insets)
     {
         var light = ActualThemeVariant == ThemeVariant.Light;
-        insets.SystemBarColor = Color.Parse(light ? "#F5F5FA" : "#0B0B10");
+        insets.SystemBarColor = Color.Parse(light ? "#F4F5FA" : "#0D0E14");
     }
 
     /// <summary>桌面头在窗口出现前调用一次，保证 <c>ThemeVariant</c> 在首帧就正确。</summary>

@@ -1,48 +1,107 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tama.Avalonia.ViewModels"
+             xmlns:root="using:Tama.Avalonia"
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.GeneratorView"
              x:DataType="vm:GeneratorViewModel">
 
-    <!-- pagepane：手机上给滚动内容末尾留出底栏的空白（样式见 Styles/Tama.axaml，桌面不受影响） -->
     <ScrollViewer>
-        <StackPanel Classes="pagepane" Spacing="14">
+        <StackPanel Classes="pagepane" Spacing="16">
 
-            <TextBlock Text="生成器" Classes="h1" />
+            <StackPanel Spacing="3">
+                <TextBlock Text="密码生成器" Classes="h1" />
+                <TextBlock Text="在本地安全生成高强度随机密码，不会上传到任何服务器" Classes="muted" />
+            </StackPanel>
 
+            <!-- 密码结果卡片 -->
             <Border Classes="card">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="{Binding Password}" Classes="mono" FontSize="19" TextWrapping="Wrap" />
-                    <ProgressBar Value="{Binding StrengthScore}" Maximum="100" Height="4" />
-                    <TextBlock Text="{Binding StrengthLabel}" Classes="muted" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Classes="primary" Content="重新生成" Command="{Binding GenerateCommand}" />
-                        <Button Classes="ghost" Content="复制" Command="{Binding CopyCommand}" />
+                <StackPanel Spacing="16">
+
+                    <!-- 密码展示区（内联刷新与复制） -->
+                    <Border Classes="inset" Padding="16,14">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding Password}" Classes="mono"
+                                       FontSize="20" FontWeight="SemiBold" LetterSpacing="0.5"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Button Classes="iconbtn" Command="{Binding GenerateCommand}"
+                                        ToolTip.Tip="重新生成" AutomationProperties.Name="重新生成">
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Refresh}" Width="16" Height="16" />
+                                </Button>
+                                <Button Classes="iconbtn" Command="{Binding CopyCommand}"
+                                        ToolTip.Tip="复制密码" AutomationProperties.Name="复制密码">
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="16" Height="16" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 强度条 + 语义色徽标 -->
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="强度评估" Classes="label" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Classes="status"
+                                    Classes.ok="{Binding IsStrong}"
+                                    Classes.warn="{Binding IsMedium}"
+                                    Classes.err="{Binding IsWeak}">
+                                <TextBlock Text="{Binding StrengthLabel}" />
+                            </Border>
+                        </Grid>
+                        <ProgressBar Value="{Binding StrengthScore}" Maximum="100" Height="6"
+                                     Classes.ok="{Binding IsStrong}"
+                                     Classes.warn="{Binding IsMedium}"
+                                     Classes.err="{Binding IsWeak}" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="primary" Command="{Binding CopyCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="14" Height="14" />
+                                <TextBlock Text="复制密码" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding GenerateCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                <TextBlock Text="重新生成" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
             </Border>
 
+            <!-- 参数设置卡片 -->
             <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="长度" Classes="h2" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding LengthText}" Classes="muted" VerticalAlignment="Center" />
-                    </Grid>
-                    <Slider Minimum="8" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
-                            Value="{Binding Length}" />
-                    <WrapPanel>
-                        <CheckBox Content="大写 A-Z" IsChecked="{Binding UseUpper}" Margin="0,0,18,0" />
-                        <CheckBox Content="小写 a-z" IsChecked="{Binding UseLower}" Margin="0,0,18,0" />
-                        <CheckBox Content="数字 0-9" IsChecked="{Binding UseNumbers}" Margin="0,0,18,0" />
-                        <CheckBox Content="符号 !@#" IsChecked="{Binding UseSymbols}" />
-                    </WrapPanel>
+                <StackPanel Spacing="16">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="密码长度" Classes="h2" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Classes="status">
+                                <TextBlock Text="{Binding LengthText}" />
+                            </Border>
+                        </Grid>
+                        <Slider Minimum="8" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding Length}" />
+                    </StackPanel>
+
+                    <Border Classes="separator" Margin="0" />
+
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="字符集" Classes="h2" />
+                        <WrapPanel>
+                            <ToggleButton Classes="chip" Content="A-Z 大写" IsChecked="{Binding UseUpper}" Margin="0,0,8,8" />
+                            <ToggleButton Classes="chip" Content="a-z 小写" IsChecked="{Binding UseLower}" Margin="0,0,8,8" />
+                            <ToggleButton Classes="chip" Content="0-9 数字" IsChecked="{Binding UseNumbers}" Margin="0,0,8,8" />
+                            <ToggleButton Classes="chip" Content="!@# 符号" IsChecked="{Binding UseSymbols}" Margin="0,0,8,8" />
+                        </WrapPanel>
+                        <TextBlock Text="至少保留一种字符集" Classes="muted" FontSize="12" />
+                    </StackPanel>
+
                     <TextBlock Text="{Binding Error}" Classes="error"
                                IsVisible="{Binding Error, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
                 </StackPanel>
             </Border>
-
-            <TextBlock Text="生成的密码只在本机内存里存在，不会上传。" Classes="muted" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

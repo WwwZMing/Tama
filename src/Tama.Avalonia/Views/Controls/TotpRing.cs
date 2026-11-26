@@ -21,9 +21,12 @@ public sealed class TotpRing : Control
     public static readonly StyledProperty<IBrush?> TrackBrushProperty =
         AvaloniaProperty.Register<TotpRing, IBrush?>(nameof(TrackBrush));
 
+    public static readonly StyledProperty<double> StrokeThicknessProperty =
+        AvaloniaProperty.Register<TotpRing, double>(nameof(StrokeThickness), 0d);
+
     static TotpRing()
     {
-        AffectsRender<TotpRing>(ProgressProperty, RingBrushProperty, TrackBrushProperty);
+        AffectsRender<TotpRing>(ProgressProperty, RingBrushProperty, TrackBrushProperty, StrokeThicknessProperty);
     }
 
     /// <summary>1 = 刚刷新（整圈），0 = 已过期（空环）。</summary>
@@ -45,12 +48,18 @@ public sealed class TotpRing : Control
         set => SetValue(TrackBrushProperty, value);
     }
 
+    public double StrokeThickness
+    {
+        get => GetValue(StrokeThicknessProperty);
+        set => SetValue(StrokeThicknessProperty, value);
+    }
+
     public override void Render(DrawingContext context)
     {
         var size = Math.Min(Bounds.Width, Bounds.Height);
         if (size <= 1) return;
 
-        var thickness = Math.Max(1.5, size / 8);
+        var thickness = StrokeThickness > 0 ? StrokeThickness : Math.Max(1.8, size / 8);
         var radius = (size - thickness) / 2;
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
 
@@ -59,6 +68,13 @@ public sealed class TotpRing : Control
 
         var progress = Math.Clamp(Progress, 0, 1);
         if (progress <= 0 || RingBrush is not { } ring) return;
+
+        var pen = new Pen(ring, thickness, lineCap: PenLineCap.Round);
+        if (progress >= 0.999)
+        {
+            context.DrawEllipse(null, pen, center, radius, radius);
+            return;
+        }
 
         var start = -Math.PI / 2;                       // 12 点
         var end = start + progress * Math.PI * 2;       // 顺时针
@@ -71,7 +87,7 @@ public sealed class TotpRing : Control
                 progress > 0.5, SweepDirection.Clockwise);
         }
 
-        context.DrawGeometry(null, new Pen(ring, thickness), geometry);
+        context.DrawGeometry(null, pen, geometry);
     }
 
     private static Point PointOn(Point center, double radius, double angle)

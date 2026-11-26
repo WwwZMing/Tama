@@ -35,7 +35,12 @@
     </Application.DataTemplates>
 
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#4F46E5" RegionColor="#F4F5FA" />
+                <ColorPaletteResources x:Key="Dark" Accent="#6366F1" RegionColor="#0D0E14" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://Tama.Avalonia/Styles/Tama.axaml" />
     </Application.Styles>
 </Application>

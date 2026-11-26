@@ -2,114 +2,142 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      Tama 的视觉系统：一套 token + 少量类样式。
-      两套配色都放在 ThemeDictionaries 里，跟随系统主题时不需要任何 JS/首帧补丁
-      （Blazor 版要在电路起来之前用脚本上色，Avalonia 里 XAML 一加载就是最终颜色）。
+      Tama 视觉系统：统一色彩阶梯、双主题阴影、去噪控件样式与响应式触控规则。
+      Light / Dark 两套资源同源定义，避免硬编码单主题阴影或深浅撞色。
     -->
 
     <Styles.Resources>
         <ResourceDictionary>
-            <!-- Fluent 默认滚动条是桌面触控/鼠标尺寸；手机截图里会变成一根巨大的白条。 -->
-            <x:Double x:Key="ScrollBarSize">8</x:Double>
+            <x:Double x:Key="ScrollBarSize">7</x:Double>
             <ResourceDictionary.ThemeDictionaries>
 
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="TamaBgBrush" Color="#0B0B10" />
-                    <LinearGradientBrush x:Key="TamaDesktopAmbientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-                        <GradientStop Color="#503A2A78" Offset="0" />
-                        <GradientStop Color="#241D1842" Offset="0.28" />
-                        <GradientStop Color="#000B0B10" Offset="0.68" />
+                    <SolidColorBrush x:Key="TamaBgBrush" Color="#0D0E14" />
+                    <LinearGradientBrush x:Key="TamaDesktopAmbientBrush" StartPoint="0%,0%" EndPoint="85%,100%">
+                        <GradientStop Color="#2B5B5BD6" Offset="0" />
+                        <GradientStop Color="#127C3AED" Offset="0.34" />
+                        <GradientStop Color="#000D0E14" Offset="0.72" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaSurfaceBrush" Color="#121219" />
-                    <SolidColorBrush x:Key="TamaCardBrush" Color="#121219" />
-                    <SolidColorBrush x:Key="TamaBorderBrush" Color="#22222C" />
-                    <!-- 输入框 / 芯片 hover 的"浅一档"填充：靠填充分层次，不靠描边（描边一多就土） -->
-                    <SolidColorBrush x:Key="TamaFieldBrush" Color="#1C1C25" />
-                    <SolidColorBrush x:Key="TamaTextBrush" Color="#ECECF2" />
-                    <SolidColorBrush x:Key="TamaMutedBrush" Color="#9A9AA8" />
-                    <SolidColorBrush x:Key="TamaAccentBrush" Color="#6366F1" />
-                    <SolidColorBrush x:Key="TamaAccentAltBrush" Color="#8B5CF6" />
-                    <SolidColorBrush x:Key="TamaAccentSoftBrush" Color="#2A2A4A" />
+                    <SolidColorBrush x:Key="TamaSidebarBrush" Color="#13151F" />
+                    <SolidColorBrush x:Key="TamaSurfaceBrush" Color="#161822" />
+                    <SolidColorBrush x:Key="TamaCardBrush" Color="#161822" />
+                    <SolidColorBrush x:Key="TamaGroupedBrush" Color="#161822" />
+                    <SolidColorBrush x:Key="TamaInsetBrush" Color="#1B1E2B" />
+                    <SolidColorBrush x:Key="TamaFieldBrush" Color="#1E2130" />
+                    <SolidColorBrush x:Key="TamaFieldHoverBrush" Color="#24283A" />
+                    <SolidColorBrush x:Key="TamaSecondaryBtnBrush" Color="#262B3E" />
+                    <SolidColorBrush x:Key="TamaSecondaryBtnHoverBrush" Color="#31374F" />
+                    <SolidColorBrush x:Key="TamaBorderBrush" Color="#242838" />
+                    <SolidColorBrush x:Key="TamaHairlineBrush" Color="#18FFFFFF" />
+                    <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#16FFFFFF" />
+                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#1EFFFFFF" />
+
+                    <SolidColorBrush x:Key="TamaTextBrush" Color="#F1F2F7" />
+                    <SolidColorBrush x:Key="TamaMutedBrush" Color="#9498AD" />
+                    <SolidColorBrush x:Key="TamaAccentBrush" Color="#6E72FF" />
+                    <SolidColorBrush x:Key="TamaAccentAltBrush" Color="#8184FF" />
+                    <SolidColorBrush x:Key="TamaAccentSoftBrush" Color="#246366F1" />
+                    <SolidColorBrush x:Key="TamaSelectedBrush" Color="#266366F1" />
+                    <LinearGradientBrush x:Key="TamaBrandGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#6366F1" Offset="0" />
+                        <GradientStop Color="#8B5CF6" Offset="1" />
+                    </LinearGradientBrush>
+
                     <SolidColorBrush x:Key="TamaDangerBrush" Color="#F87171" />
                     <SolidColorBrush x:Key="TamaWarnBrush" Color="#FBBF24" />
                     <SolidColorBrush x:Key="TamaOkBrush" Color="#34D399" />
                     <SolidColorBrush x:Key="TamaOkSoftBrush" Color="#2234D399" />
                     <SolidColorBrush x:Key="TamaWarnSoftBrush" Color="#22FBBF24" />
-                    <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#2AF87171" />
-                    <!-- 手机列表"选中=展开"，整块铺 accent-soft 太重，单独压一档 -->
-                    <SolidColorBrush x:Key="TamaSelectedBrush" Color="#1F6366F1" />
-                    <!-- iOS "inset grouped" 风格：容器只比画布高一档，靠分隔线切行，不靠边框 -->
-                    <SolidColorBrush x:Key="TamaGroupedBrush" Color="#12121A" />
-                    <!-- 顶部浮层（工具栏）：不透明到能读字，但留一点透让内容"从底下过"有痕迹 -->
-                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F70B0B10" />
-                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#1FFFFFFF" />
-                    <LinearGradientBrush x:Key="TamaHeaderFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#F70B0B10" Offset="0" />
-                        <GradientStop Color="#000B0B10" Offset="1" />
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#26FFFFFF" />
+                    <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#28F87171" />
 
-                    <!-- 玻璃层：只在"窗口能透出系统背景"（Windows Mica）时才用，
-                         值带 alpha，透过去的是壁纸而不是内容——Android 没有背景模糊 API，
-                         那边走不透明兜底（见 Grid.shellroot 的默认样式）。 -->
-                    <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#CC121219" />
-                    <!-- 移动端顶栏 / 底栏：留一点点透，配描边与阴影读作"浮动条" -->
-                    <SolidColorBrush x:Key="TamaBarBrush" Color="#E6121219" />
-                    <!-- 静态玻璃：半透明渐变 + 亮边，不再实时采样背景。 -->
-                    <LinearGradientBrush x:Key="TamaStaticGlassBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#EE121219" Offset="0" />
-                        <GradientStop Color="#D60B0B10" Offset="1" />
+                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F20D0E14" />
+                    <LinearGradientBrush x:Key="TamaHeaderFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#F20D0E14" Offset="0" />
+                        <GradientStop Color="#000D0E14" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaGlassEdgeBrush" Color="#38FFFFFF" />
-                    <SolidColorBrush x:Key="TamaScrollThumbBrush" Color="#66FFFFFF" />
+
+                    <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#CC13151F" />
+                    <SolidColorBrush x:Key="TamaBarBrush" Color="#EB141621" />
+                    <LinearGradientBrush x:Key="TamaStaticGlassBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#F2161926" Offset="0" />
+                        <GradientStop Color="#E811131C" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="TamaGlassEdgeBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="TamaScrollThumbBrush" Color="#44FFFFFF" />
+
+                    <BoxShadows x:Key="TamaCardShadow">0 2 10 0 #26000000</BoxShadows>
+                    <BoxShadows x:Key="TamaSidebarShadow">0 10 30 0 #48000000</BoxShadows>
+                    <BoxShadows x:Key="TamaAuthShadow">0 22 56 0 #66000000</BoxShadows>
+                    <BoxShadows x:Key="TamaBarShadow">0 8 28 0 #55000000</BoxShadows>
+                    <BoxShadows x:Key="TamaBrandShadow">0 6 18 0 #4D6366F1</BoxShadows>
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="TamaBgBrush" Color="#F5F5FA" />
-                    <LinearGradientBrush x:Key="TamaDesktopAmbientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-                        <GradientStop Color="#3D6366F1" Offset="0" />
-                        <GradientStop Color="#1F7C3AED" Offset="0.28" />
-                        <GradientStop Color="#00F5F5FA" Offset="0.68" />
+                    <SolidColorBrush x:Key="TamaBgBrush" Color="#F4F5FA" />
+                    <LinearGradientBrush x:Key="TamaDesktopAmbientBrush" StartPoint="0%,0%" EndPoint="85%,100%">
+                        <GradientStop Color="#1F6366F1" Offset="0" />
+                        <GradientStop Color="#0E8B5CF6" Offset="0.34" />
+                        <GradientStop Color="#00F4F5FA" Offset="0.72" />
                     </LinearGradientBrush>
+                    <SolidColorBrush x:Key="TamaSidebarBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaSurfaceBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaCardBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="TamaBorderBrush" Color="#E3E3EC" />
-                    <SolidColorBrush x:Key="TamaFieldBrush" Color="#EBEBF3" />
-                    <SolidColorBrush x:Key="TamaTextBrush" Color="#16161D" />
-                    <SolidColorBrush x:Key="TamaMutedBrush" Color="#66667A" />
+                    <SolidColorBrush x:Key="TamaGroupedBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="TamaInsetBrush" Color="#F2F3F8" />
+                    <SolidColorBrush x:Key="TamaFieldBrush" Color="#ECEEF5" />
+                    <SolidColorBrush x:Key="TamaFieldHoverBrush" Color="#E3E6F0" />
+                    <SolidColorBrush x:Key="TamaSecondaryBtnBrush" Color="#E5E8F3" />
+                    <SolidColorBrush x:Key="TamaSecondaryBtnHoverBrush" Color="#DADEEB" />
+                    <SolidColorBrush x:Key="TamaBorderBrush" Color="#E4E6F0" />
+                    <SolidColorBrush x:Key="TamaHairlineBrush" Color="#14101828" />
+                    <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#12101828" />
+                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#E6FFFFFF" />
+
+                    <SolidColorBrush x:Key="TamaTextBrush" Color="#141622" />
+                    <SolidColorBrush x:Key="TamaMutedBrush" Color="#64687D" />
                     <SolidColorBrush x:Key="TamaAccentBrush" Color="#4F46E5" />
-                    <SolidColorBrush x:Key="TamaAccentAltBrush" Color="#7C3AED" />
-                    <SolidColorBrush x:Key="TamaAccentSoftBrush" Color="#E7E7FB" />
+                    <SolidColorBrush x:Key="TamaAccentAltBrush" Color="#6366F1" />
+                    <SolidColorBrush x:Key="TamaAccentSoftBrush" Color="#ECEEFF" />
+                    <SolidColorBrush x:Key="TamaSelectedBrush" Color="#ECEEFF" />
+                    <LinearGradientBrush x:Key="TamaBrandGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#4F46E5" Offset="0" />
+                        <GradientStop Color="#7C3AED" Offset="1" />
+                    </LinearGradientBrush>
+
                     <SolidColorBrush x:Key="TamaDangerBrush" Color="#DC2626" />
                     <SolidColorBrush x:Key="TamaWarnBrush" Color="#B45309" />
                     <SolidColorBrush x:Key="TamaOkBrush" Color="#059669" />
                     <SolidColorBrush x:Key="TamaOkSoftBrush" Color="#1A059669" />
                     <SolidColorBrush x:Key="TamaWarnSoftBrush" Color="#1AB45309" />
-                    <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#1ADC2626" />
-                    <SolidColorBrush x:Key="TamaSelectedBrush" Color="#99E7E7FB" />
-                    <SolidColorBrush x:Key="TamaGroupedBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F7F5F5FA" />
-                    <SolidColorBrush x:Key="TamaMaterialHighlight" Color="#CCFFFFFF" />
+                    <SolidColorBrush x:Key="TamaDangerSoftBrush" Color="#18DC2626" />
+
+                    <SolidColorBrush x:Key="TamaHeaderBrush" Color="#F2F4F5FA" />
                     <LinearGradientBrush x:Key="TamaHeaderFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#F7F5F5FA" Offset="0" />
-                        <GradientStop Color="#00F5F5FA" Offset="1" />
+                        <GradientStop Color="#F2F4F5FA" Offset="0" />
+                        <GradientStop Color="#00F4F5FA" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaSeparatorBrush" Color="#14000000" />
-                    <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#CCFFFFFF" />
-                    <SolidColorBrush x:Key="TamaBarBrush" Color="#E6FFFFFF" />
+
+                    <SolidColorBrush x:Key="TamaGlassSurfaceBrush" Color="#D9FFFFFF" />
+                    <SolidColorBrush x:Key="TamaBarBrush" Color="#F2FFFFFF" />
                     <LinearGradientBrush x:Key="TamaStaticGlassBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#F5FFFFFF" Offset="0" />
-                        <GradientStop Color="#E6F4F4FA" Offset="1" />
+                        <GradientStop Color="#FCFFFFFF" Offset="0" />
+                        <GradientStop Color="#F2F8F9FD" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="TamaGlassEdgeBrush" Color="#BFFFFFFF" />
-                    <SolidColorBrush x:Key="TamaScrollThumbBrush" Color="#55000000" />
+                    <SolidColorBrush x:Key="TamaGlassEdgeBrush" Color="#1A101828" />
+                    <SolidColorBrush x:Key="TamaScrollThumbBrush" Color="#38101828" />
+
+                    <BoxShadows x:Key="TamaCardShadow">0 2 8 0 #0D101828</BoxShadows>
+                    <BoxShadows x:Key="TamaSidebarShadow">0 8 24 0 #14101828</BoxShadows>
+                    <BoxShadows x:Key="TamaAuthShadow">0 16 44 0 #1A101828</BoxShadows>
+                    <BoxShadows x:Key="TamaBarShadow">0 6 22 0 #1A101828</BoxShadows>
+                    <BoxShadows x:Key="TamaBrandShadow">0 6 16 0 #384F46E5</BoxShadows>
                 </ResourceDictionary>
 
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Styles.Resources>
 
-    <!-- === 基础 === -->
+    <!-- ==================== 基础 ==================== -->
 
     <Style Selector="Window">
         <Setter Property="Background" Value="{DynamicResource TamaBgBrush}" />
@@ -121,20 +149,20 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- 桌面保留细滚动条；手机壳直接隐藏轨道，靠滑动/滚轮即可。 -->
+    <!-- 滚动条：桌面细条，手机静默隐藏 -->
     <Style Selector="ScrollBar">
         <Setter Property="Background" Value="Transparent" />
     </Style>
 
     <Style Selector="ScrollBar:vertical">
-        <Setter Property="Width" Value="8" />
-        <Setter Property="MinWidth" Value="8" />
+        <Setter Property="Width" Value="7" />
+        <Setter Property="MinWidth" Value="7" />
         <Setter Property="Margin" Value="0,4,2,4" />
     </Style>
 
     <Style Selector="ScrollBar:vertical /template/ Thumb">
-        <Setter Property="Width" Value="8" />
-        <Setter Property="MinWidth" Value="8" />
+        <Setter Property="Width" Value="7" />
+        <Setter Property="MinWidth" Value="7" />
         <Setter Property="MinHeight" Value="28" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Background" Value="{DynamicResource TamaScrollThumbBrush}" />
@@ -177,18 +205,20 @@
         <Setter Property="MinWidth" Value="0" />
     </Style>
 
-    <!-- 字号阶梯只留四档：22 页面标题 / 14 区块标题 / 13.5 正文 / 12.5 次要。
-         之前散着 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 14 / 15 / 20，一行行看过去眼睛要一直重新对焦，
-         是最典型的"廉价"来源之一。 -->
+    <!-- ==================== 排版阶梯（4 档 + label） ==================== -->
+
     <Style Selector="TextBlock.h1">
         <Setter Property="FontSize" Value="22" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="LetterSpacing" Value="-0.3" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LetterSpacing" Value="-0.4" />
+        <Setter Property="LineHeight" Value="28" />
     </Style>
 
     <Style Selector="TextBlock.h2">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="-0.15" />
+        <Setter Property="LineHeight" Value="20" />
     </Style>
 
     <Style Selector="TextBlock.muted">
@@ -196,11 +226,11 @@
         <Setter Property="FontSize" Value="12.5" />
     </Style>
 
-    <!-- 表单字段名：小一号、弱一档，靠"标签在上、输入在下"的竖排结构分组 -->
     <Style Selector="TextBlock.label">
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
         <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="LetterSpacing" Value="0.2" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LetterSpacing" Value="0.25" />
         <Setter Property="Margin" Value="1,0,0,0" />
     </Style>
 
@@ -210,29 +240,59 @@
 
     <Style Selector="TextBlock.error">
         <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="12.5" />
     </Style>
 
-    <!-- === 容器 === -->
+    <Style Selector="TextBlock.expiring">
+        <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
 
-    <!-- 外壳分层。默认（Android / 无 Mica 的环境）全部不透明，行为与之前一模一样；
-         窗口拿到 Mica 时由 MainWindow 加 .mica 类，根网格与侧栏/条让出背景，
-         内容区（Grid.pagearea）仍然不透明——这是 Windows 11 设置页的做法：
-         壁纸只从侧栏与边框区域透出来，正文该多清楚还多清楚。 -->
+    <Style Selector="TextBlock.fieldlabel">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="LetterSpacing" Value="0.3" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+        <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+
+    <Style Selector="TextBlock.fieldvalue">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LetterSpacing" Value="-0.05" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.fieldvalue.password">
+        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        <Setter Property="LetterSpacing" Value="1.5" />
+    </Style>
+
+    <Style Selector="TextBlock.navgroup">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="0.5" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+        <Setter Property="Opacity" Value="0.72" />
+        <Setter Property="Margin" Value="12,0,0,6" />
+    </Style>
+
+    <!-- ==================== 外壳与材质 ==================== -->
+
     <Style Selector="Grid.shellroot">
         <Setter Property="Background" Value="{DynamicResource TamaBgBrush}" />
     </Style>
 
-    <!-- 内容区与侧栏用**同一块画布色**：之前侧栏用 surface（比底色浅一档）、内容区用 bg，
-         叠上卡片和卡片里的子卡片，整个窗口像"千层蛋糕"。现在底色只有一层，
-         层次靠卡片描边和间距表达，不靠堆不同深浅的填充。 -->
+    <!-- 默认让全窗环境光连续透到内容区，消除侧栏右侧生硬的垂直切缝；
+         Mica 模式下才给 pagearea 实色底保证壁纸不影响正文可读性。 -->
     <Style Selector="Grid.pagearea">
-        <Setter Property="Background" Value="{DynamicResource TamaBgBrush}" />
+        <Setter Property="Background" Value="Transparent" />
     </Style>
 
     <Style Selector="Border.sidebar">
-        <Setter Property="Background" Value="{DynamicResource TamaBgBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource TamaBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource TamaStaticGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaGlassEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaSidebarShadow}" />
     </Style>
 
     <Style Selector="Border.topbar">
@@ -240,16 +300,23 @@
     </Style>
 
     <Style Selector="Border.bottombar">
-        <Setter Property="Background" Value="{DynamicResource TamaBarBrush}" />
+        <Setter Property="Background" Value="{DynamicResource TamaStaticGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaGlassEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaBarShadow}" />
     </Style>
 
-    <!-- === Mica（Windows 11）：真·背景模糊，透出来的是桌面壁纸 === -->
+    <!-- Mica（Windows 11，显式 TAMA_ENABLE_MICA=1 时生效） -->
     <Style Selector="Window.mica">
         <Setter Property="Background" Value="Transparent" />
     </Style>
 
     <Style Selector="Window.mica Grid.shellroot">
         <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Window.mica Grid.pagearea">
+        <Setter Property="Background" Value="{DynamicResource TamaBgBrush}" />
     </Style>
 
     <Style Selector="Window.mica Border.sidebar">
@@ -264,20 +331,116 @@
         <Setter Property="Background" Value="{DynamicResource TamaGlassSurfaceBrush}" />
     </Style>
 
-    <!-- 提示条：浮在页面顶部（不占布局行），按语气上色。
-         之前是一条灰卡片贴在底部：既挡底栏，又完全看不出"这是成功还是失败"。 -->
-    <Style Selector="Border.toast">
-        <!-- 底盘要不透明：soft 色带 alpha，文字会从底下透出来（实测"看着很脏"） -->
+    <!-- 品牌徽章（渐变圆角方标，与桌面图标 / 旧版品牌识别统一） -->
+    <Style Selector="Border.brandbadge">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="Background" Value="{DynamicResource TamaBrandGradient}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaBrandShadow}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.brandbadge.hero">
+        <Setter Property="Width" Value="54" />
+        <Setter Property="Height" Value="54" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="11" />
+    </Style>
+
+    <!-- ==================== 卡片 / 分组 / 分隔线 ==================== -->
+
+    <Style Selector="Border.card">
         <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="18" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaCardShadow}" />
+    </Style>
+
+    <Style Selector="Border.card.dialog">
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaAuthShadow}" />
+    </Style>
+
+    <!-- 卡片内嵌区块：使用独立 TamaInsetBrush，与 Secondary 按钮拉开明显色差 -->
+    <Style Selector="Border.inset">
+        <Setter Property="Background" Value="{DynamicResource TamaInsetBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="14" />
+    </Style>
+
+    <Style Selector="Border.panel">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="16" />
+    </Style>
+
+    <Style Selector="Border.grouped">
+        <Setter Property="Background" Value="{DynamicResource TamaGroupedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaCardShadow}" />
+    </Style>
+
+    <Style Selector="Border.separator">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource TamaSeparatorBrush}" />
+        <Setter Property="Margin" Value="14,0,0,0" />
+    </Style>
+
+    <Style Selector="Border.vdivider">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource TamaSeparatorBrush}" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- 列表项 / 凭据行首图标徽章 -->
+    <Style Selector="Border.itembadge">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.itembadge.accent">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.danger">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.warn">
+        <Setter Property="Background" Value="{DynamicResource TamaWarnSoftBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.ok">
+        <Setter Property="Background" Value="{DynamicResource TamaOkSoftBrush}" />
+    </Style>
+
+    <!-- 顶部提示条（Toast） -->
+    <Style Selector="Border.toast">
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="14,9" />
-        <Setter Property="BoxShadow" Value="0 8 24 0 #77000000" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaBarShadow}" />
     </Style>
 
     <Style Selector="Border.toast TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
     <Style Selector="Border.toast Path.icon">
@@ -300,7 +463,7 @@
         <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
     </Style>
 
-    <!-- 浮层里的对话框：桌面居中，手机贴底成抽屉 -->
+    <!-- 浮层对话框定位 -->
     <Style Selector="ContentControl.overlay">
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -313,31 +476,53 @@
         <Setter Property="Margin" Value="0" />
     </Style>
 
-    <!-- 分组卡片：靠"比画布高一档的底色 + 圆角"分组，**不描边**。
-         之前每个区块一圈线、区块里再套一圈线的内嵌框，整页像一张张表格拼起来的。 -->
-    <Style Selector="Border.card">
-        <Setter Property="Background" Value="{DynamicResource TamaGroupedBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="16" />
-        <Setter Property="Padding" Value="16" />
+    <!-- 行内状态标签 -->
+    <Style Selector="Border.tag">
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="7,2" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- 卡片里的次级区块（"从备份还原""输入主密码"这种），比卡片再深/浅一档，仍然不描边 -->
-    <Style Selector="Border.inset">
+    <!-- ==================== 分段选项卡 ==================== -->
+
+    <Style Selector="Border.segtabs">
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Padding" Value="12" />
+        <Setter Property="Padding" Value="3" />
     </Style>
 
-    <!-- 详情右栏本身不画底色：里面已经有分组卡片，再套一层就是"卡中卡" -->
-    <Style Selector="Border.panel">
+    <Style Selector="Button.segtab">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
-    <!-- === 按钮 === -->
+    <Style Selector="Button.segtab /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.segtab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldHoverBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.segtab.on">
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.segtab.on /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <!-- ==================== 按钮（无描边，靠层次填充） ==================== -->
 
     <Style Selector="Button">
         <Setter Property="CornerRadius" Value="10" />
@@ -347,7 +532,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <!-- 按下缩放 0.97：手机上最重要的"我听见了"反馈，120ms 足够，别拖成动画片 -->
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Transitions">
             <Transitions>
                 <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
@@ -364,6 +549,11 @@
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="18,10" />
+        <Setter Property="MinHeight" Value="38" />
+    </Style>
+
+    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="White" />
     </Style>
 
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -371,18 +561,34 @@
         <Setter Property="TextElement.Foreground" Value="White" />
     </Style>
 
-    <!-- Fluent 会在 hover 时用主题资源覆盖背景，这里显式钉住 Foreground，否则暗色底上字会变黑 -->
-    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="TextElement.Foreground" Value="White" />
+    <Style Selector="Button.primary Path.icon">
+        <Setter Property="Fill" Value="White" />
     </Style>
 
-    <!-- 次级按钮**不描边**：一个界面里"每个按钮一圈线"是最典型的廉价感来源。
-         层次靠 hover 时的浅填充（与输入框同一个 token）。 -->
+    <!-- 次级动作：明确独立的中性填充，放在卡片和 inset 区块里都清晰可辨 -->
+    <Style Selector="Button.secondary">
+        <Setter Property="Background" Value="{DynamicResource TamaSecondaryBtnBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="MinHeight" Value="36" />
+    </Style>
+
+    <Style Selector="Button.secondary /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaSecondaryBtnHoverBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
     <Style Selector="Button.ghost">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
-        <Setter Property="Padding" Value="12,7" />
+        <Setter Property="Padding" Value="10,7" />
     </Style>
 
     <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -390,27 +596,34 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
     </Style>
 
-    <!-- 危险动作同理不描边：红字已经表达了风险，再套一圈红框只是吵。
-         不用整块红底——那是"确认删除"那一步才该有的重量。 -->
-    <!-- 次级动作（会打开对话框 / 跑一次操作的那种）：中性填充，不描边。
-         纯文字（ghost）留给"取消/关闭/工具栏"这类不该有重量的地方——
-         手机上纯文字按钮会被当成标签，用户不知道能点。 -->
-    <Style Selector="Button.secondary">
-        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
-        <Setter Property="Padding" Value="14,8" />
+    <Style Selector="Button.iconbtn">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    <Style Selector="Button.iconbtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
     </Style>
 
     <Style Selector="Button.danger">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.danger Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
     </Style>
 
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -418,24 +631,19 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
     </Style>
 
-    <Style Selector="Button.danger /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
-    </Style>
-
+    <!-- 侧栏导航 -->
     <Style Selector="Button.nav">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Padding" Value="12,9" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="FontSize" Value="13.5" />
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
-    <!-- 选中项不再铺一整块紫：accent 字 + 极淡填充就够了。
-         "每一行都有底色"会让侧栏读起来像表格而不是导航。 -->
-    <Style Selector="Button.nav.on">
-        <Setter Property="Background" Value="{DynamicResource TamaSelectedBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+    <Style Selector="Button.nav /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
     <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -443,22 +651,39 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
     </Style>
 
-    <!-- 列表行 hover：桌面端没有这条就完全看不出"这行能点" -->
-    <Style Selector="ListBox.tama ListBoxItem:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+    <Style Selector="Button.nav.on">
+        <Setter Property="Background" Value="{DynamicResource TamaSelectedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <!-- 筛选芯片**不描边**：一行筛选摆七八个带框药丸，比列表本身还抢眼。
-         未选中 = 安静的灰字（只有可点性靠 hover 浅填充暗示），选中才上 accent。 -->
+    <Style Selector="Button.nav.on /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaSelectedBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav.on Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <!-- 筛选芯片 & 生成器 ToggleButton 芯片 -->
     <Style Selector="Button.chip">
-        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="Padding" Value="10,4" />
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CornerRadius" Value="13" />
-        <!-- 不描边，但要有一层极淡的填充：纯文字芯片在手机上看着像标签、不像能点。 -->
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.chip /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldHoverBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
     </Style>
 
     <Style Selector="Button.chip.on">
@@ -467,41 +692,52 @@
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
     <Style Selector="Button.chip:disabled">
         <Setter Property="Opacity" Value="0.35" />
     </Style>
 
-    <!-- Fluent 的 ContentPresenter 自己带主题前景色，光设 Button.Foreground 不生效（实测：选中态的字发暗）。
-         凡是"底色被我们换掉"的按钮都得把前景钉在模板部件上。 -->
-    <Style Selector="Button.chip /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.chip">
+        <Setter Property="Padding" Value="13,7" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="CornerRadius" Value="17" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="ToggleButton.chip /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
-    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldHoverBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="ToggleButton.chip:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
-    <Style Selector="Button.nav.on /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    <Style Selector="ToggleButton.chip:checked">
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <!-- === 图标（线框）===
-         图标是 Material Design Icons 的填充路径（见 Icons.cs），统一用 Fill 上色，
-         不依赖任何图标字体（Android 上没有 Segoe Fluent Icons，字体方案会掉成豆腐块）。 -->
-    <!-- TOTP 快过期（≤5 秒）时把验证码转成警告色：抄码的人需要这一眼提醒 -->
-    <Style Selector="TextBlock.expiring">
-        <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
-    </Style>
+    <!-- ==================== 图标 ==================== -->
 
     <Style Selector="Path.icon">
         <Setter Property="Width" Value="17" />
         <Setter Property="Height" Value="17" />
         <Setter Property="Stretch" Value="Uniform" />
-        <!-- MDI 是 24x24 的填充路径，用 Fill；写 Stroke 会描出外轮廓（看起来像空心怪东西） -->
         <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -510,38 +746,122 @@
         <Setter Property="Fill" Value="{DynamicResource TamaTextBrush}" />
     </Style>
 
-    <!-- 选中的导航项：图标跟着文字一起提亮（只改文字会导致"图标还是灰的"） -->
+    <Style Selector="Path.icon.accent">
+        <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <!-- 显式后置覆盖：避免上面的 TextBlock / Path.icon 通用规则压过语义按钮与徽章颜色 -->
+    <Style Selector="Button.primary TextBlock">
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <Style Selector="Button.primary Path.icon">
+        <Setter Property="Fill" Value="White" />
+    </Style>
+
+    <Style Selector="Button.danger TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.danger Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav:pointerover TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav:pointerover Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.nav.on TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
     <Style Selector="Button.nav.on Path.icon">
         <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
-    <!-- 侧栏分组标题：小字号 + 字重 + 弱化，靠间距分组而不是分割线 -->
-    <Style Selector="TextBlock.navgroup">
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+    <Style Selector="Button.tab TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
-        <Setter Property="Opacity" Value="0.7" />
-        <Setter Property="Margin" Value="12,0,0,6" />
     </Style>
 
-    <!-- 手机底部 Tab：6 等分，触控高度 ≥48（桌面上的 34 太矮，手指点不准） -->
+    <Style Selector="Button.tab.on TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.tab.on Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.accent Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.danger Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.warn Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="Border.itembadge.ok Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaOkBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.metric">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.metric.danger">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.metric.warn">
+        <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.metric.muted">
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Path.fieldicon">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
+        <Setter Property="Opacity" Value="0.7" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+    <!-- ==================== 手机底部 Tab ==================== -->
+
     <Style Selector="Button.tab">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="2,2" />
-        <!-- 最小的触控高度；不写死 Height，让内容（图标+文字）永远装得下 -->
         <Setter Property="MinHeight" Value="48" />
         <Setter Property="FontSize" Value="10.5" />
-        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="CornerRadius" Value="18" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
-    <!-- 默认状态图标跟文字同一个灰；选中才提亮成主色（只改文字会导致"图标还是灰的"） -->
     <Style Selector="Button.tab Path.icon">
         <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.tab /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
     <Style Selector="Button.tab.on">
@@ -554,29 +874,45 @@
         <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
-    <Style Selector="Button.tab /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
-    </Style>
-
     <Style Selector="Button.tab.on /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaSelectedBrush}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
-    <!-- === 输入 === -->
+    <!-- ==================== 输入控件 ==================== -->
 
-    <!-- 输入框：填充式（无描边）。表格里一行行细框是最容易显土的地方，
-         换成"浅一档的底色 + 12 圆角"，聚焦时才出现 accent 描边。 -->
     <Style Selector="TextBox.field">
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="11" />
         <Setter Property="Padding" Value="12,9" />
-        <Setter Property="MinHeight" Value="38" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="BorderBrush" Value="{DynamicResource TamaAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 
-    <!-- === 列表 === -->
+    <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+
+    <Style Selector="ComboBox.field">
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- ==================== 列表 ==================== -->
 
     <Style Selector="ListBox.tama">
         <Setter Property="Background" Value="Transparent" />
@@ -584,29 +920,22 @@
         <Setter Property="Padding" Value="0" />
     </Style>
 
-    <!-- 行内状态标签：文件夹 / 已同步 / 待同步。颜色只承担语义（绿=正常、黄=待处理、紫=分类）。 -->
-    <Style Selector="Border.tag">
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="7,2" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
     <Style Selector="ListBox.tama ListBoxItem">
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="0,0,0,1" />
+        <Setter Property="Margin" Value="0,0,0,2" />
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Background" Value="Transparent" />
     </Style>
 
-    <Style Selector="ListBox.tama ListBoxItem:selected /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+    <Style Selector="ListBox.tama ListBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
     </Style>
 
-    <!-- 手机上"选中"等于"展开"，整块铺满 accent-soft 会变成一块紫色面板（截图实测很闷），
-         所以窄屏单独用更淡的一档 -->
+    <Style Selector="ListBox.tama ListBoxItem:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaSelectedBrush}" />
+    </Style>
+
     <Style Selector="Grid.mobile ListBox.tama ListBoxItem:selected /template/ ContentPresenter">
-        <!-- 手机上"选中"就是"展开"，再铺一层底色就变成"面板套内容"。
-             展开本身已经由下面的字段内容表达，这里保持透明。 -->
         <Setter Property="Background" Value="Transparent" />
     </Style>
 
@@ -616,292 +945,54 @@
     </Style>
 
     <Style Selector="ProgressBar">
+        <Setter Property="CornerRadius" Value="3" />
         <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
-        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+    </Style>
+
+    <Style Selector="ProgressBar.ok">
+        <Setter Property="Foreground" Value="{DynamicResource TamaOkBrush}" />
+    </Style>
+
+    <Style Selector="ProgressBar.warn">
+        <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="ProgressBar.err">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
     </Style>
 
     <Style Selector="Slider">
         <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
     </Style>
 
-    <!-- ==================== 触控（仅窄屏壳：Grid.mobile） ====================
-         桌面 34 高的按钮是对的（鼠标精确），手机上 34dp 手指点不准；
-         反过来把桌面也放大只会让桌面变笨重。所以整组只挂在外壳的 mobile 类下。 -->
+    <Style Selector="Expander">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
 
-    <!-- 页面内容的底部留白（**只有窄屏**）。
-         底栏是浮在内容之上的胶囊（内容从它底下穿过去，可视面积最大），代价是滚到底时
-         最后一个控件被它压住——"设置里的保存按钮点不到"就是这么来的。所以滚动内容
-         末尾要多留一段空白，最后那个按钮能滚到胶囊上方。
-         数值 = 胶囊 64 高 + 距底 8 margin + 呼吸 20；与列表那边的
-         MobileListInsetConverter.BottomInset 同口径，改一处记得改另一处。
-         ⚠ 不能用 ScrollViewer.Padding：Avalonia 12 的 ScrollViewer 没有这个属性，
-           要靠内容自己的 margin 把滚动区间撑出来（本地值会盖掉样式，所以基线的
-           16,8,16,16 也一起搬到这里）。 -->
+    <!-- ==================== 页面内容列（居中且铺满至 MaxWidth） ==================== -->
+
+    <!-- ⚠ 必须 HorizontalAlignment="Stretch" + MaxWidth：
+         写 Center 会让 StackPanel 缩成子元素固有宽度（Accounts/Passkeys 塌成 360px 孤岛）。
+         Stretch + MaxWidth 时 Avalonia 会自动撑满到 780px 并在更宽窗口里居中。 -->
     <Style Selector="StackPanel.pagepane">
-        <Setter Property="Margin" Value="16,8,16,16" />
-        <!-- 桌面把内容列收在 760：一行文字拉到 900px 既难读也显粗糙（设置/生成器/账号页都是这种长文块）。 -->
-        <Setter Property="MaxWidth" Value="760" />
-        <!-- 居中而不是靠左：桌面宽屏下靠左会让整页像"只用了半张纸" -->
-        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="28,22,28,32" />
+        <Setter Property="MaxWidth" Value="780" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
     <Style Selector="Grid.mobile StackPanel.pagepane">
-        <Setter Property="Margin" Value="16,8,16,108" />
+        <Setter Property="Margin" Value="16,10,16,108" />
     </Style>
 
-    <!-- 尺寸口径改成"内容密度优先"：不再为手指把每个控件撑到 44dp。
-         列表+详情同屏时，按钮一大就把内容挤没了（用户实测："按钮巨大无比"）。
-         视觉 36 高、字号 12.5，靠 pressed 反馈与水平留白保证可点。 -->
+    <!-- ==================== 窄屏触控适配 ==================== -->
+
     <Style Selector="Grid.mobile Button">
-        <Setter Property="MinHeight" Value="32" />
-        <Setter Property="Padding" Value="12,4" />
-        <Setter Property="FontSize" Value="12.5" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.chip">
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="Padding" Value="10,3" />
-        <Setter Property="CornerRadius" Value="13" />
-        <Setter Property="FontSize" Value="11.5" />
-    </Style>
-
-    <!-- 分组列表行：纵向 11 → 7 -->
-    <Style Selector="Grid.mobile Button.row">
-        <Setter Property="Padding" Value="14,7" />
-        <Setter Property="MinHeight" Value="38" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.tab">
-        <Setter Property="MinHeight" Value="42" />
-        <Setter Property="Padding" Value="2,2" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.ghost">
-        <Setter Property="Padding" Value="12,7" />
-    </Style>
-
-    <Style Selector="Grid.mobile TextBox.field">
         <Setter Property="MinHeight" Value="34" />
-        <Setter Property="Padding" Value="10,6" />
-        <Setter Property="FontSize" Value="13" />
-    </Style>
-
-    <Style Selector="Grid.mobile ListBox.tama ListBoxItem">
-        <Setter Property="MinHeight" Value="42" />
-        <Setter Property="Margin" Value="0,0,0,3" />
-    </Style>
-
-    <!-- "复制/查看"这类行内动作：它们是**字段的附属操作**，不该跟主操作抢视觉重量。
-         手机上如果每个字段右边都站一个 36 高的按钮，一屏四个字段就被按钮填满了
-         （用户实测："复制删除等动作"太占地方）。做成小号文字操作，颜色用主色表示可点。 -->
-    <!-- 列表里的验证码块：它首先是一段信息，其次才是按钮，所以平时无底色 -->
-    <Style Selector="Button.totp">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="6,2" />
-        <Setter Property="MinHeight" Value="24" />
-        <Setter Property="CornerRadius" Value="7" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
-    </Style>
-
-    <Style Selector="Button.totp:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
-    </Style>
-
-    <Style Selector="Button.copy">
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="Padding" Value="8,2" />
-        <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.copy">
-        <!-- 视觉仍是一枚小文字操作，但可点区域按触控最小尺寸补足。
-             否则看起来只有文字那 20 多像素，手指落在上下留白里完全没反应。 -->
-        <Setter Property="MinHeight" Value="44" />
-        <Setter Property="MinWidth" Value="48" />
-        <Setter Property="Padding" Value="8,4" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-    <!-- 按压反馈：Fluent 的 hover 在触屏上没有意义，pressed 才是手指能感知到的那个；
-         没有它按钮点下去像没反应（这就是"完全没触控优化"的观感来源之一）。 -->
-    <Style Selector="Grid.mobile Button:pressed">
-        <Setter Property="Opacity" Value="0.55" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.tab:pressed">
-        <Setter Property="Opacity" Value="0.75" />
-    </Style>
-
-    <Style Selector="Grid.mobile ListBox.tama ListBoxItem:pressed /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
-    </Style>
-
-    <!-- === 手机"就地展开"的详情：压平成一条，不要容器套容器 ===
-         行里已经写着名称/文件夹/同步状态，展开区只该补字段。所以：
-         外框退成一条 1px 上分隔线，字段块退成纯排版（无底、无边框、无圆角）。
-         桌面右栏仍走 Border.panel / Border.card 那套卡片（那边空间够，分组反而有用）。 -->
-    <Style Selector="Border.panel.inline">
-        <!-- 目标：展开的字段看起来"本来就在页面上"，而不是弹出来的一块。
-             所以无底色、无边框、无圆角，只留左缩进与间距。 -->
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="Padding" Value="0,4,0,0" />
-    </Style>
-
-    <Style Selector="Border.card.inline">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="Padding" Value="0,6" />
-    </Style>
-
-    <Style Selector="StackPanel.actions.inline">
-        <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="Margin" Value="0,0,0,2" />
-    </Style>
-
-
-    <!-- === 行内文字操作（复制 / 收藏 / 编辑 / 删除）===
-         它们不是"按钮"，是字段旁边的动作入口：无底、无框、小字号。
-         放在文件末尾是为了盖住前面 Grid.mobile Button 的 36 高规则
-         （Avalonia 按定义顺序覆盖，不按选择器权重）。 -->
-    <Style Selector="Button.action">
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="Padding" Value="8,3" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-    </Style>
-
-    <Style Selector="Button.action.muted">
-        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
-    </Style>
-
-    <Style Selector="Button.action.danger">
-        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
-        <!-- Button.danger 自带 1px 红框（桌面大按钮用的），行内文字操作不要框 -->
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Background" Value="Transparent" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.action">
-        <!-- 字段旁的复制/眼睛等动作：外观保持安静，命中区域不能只有文字本身。
-             44 高让整块透明留白都归按钮接收，这正是手机上"看着点到了却没反应"的来源。 -->
-        <Setter Property="MinHeight" Value="44" />
-        <Setter Property="MinWidth" Value="48" />
-        <Setter Property="Padding" Value="8,4" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-
-
-    <!-- === 排版（Apple: 字距随字号变，行距与字号反比）===
-         大标题收紧（负字距 + 紧行距），小标签放松（正字距）才有易读性。 -->
-    <Style Selector="TextBlock.h1">
-        <Setter Property="FontSize" Value="22" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="LetterSpacing" Value="-0.4" />
-        <Setter Property="LineHeight" Value="26" />
-    </Style>
-
-    <Style Selector="TextBlock.h2">
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="LetterSpacing" Value="-0.2" />
-        <Setter Property="LineHeight" Value="20" />
-    </Style>
-
-    <!-- 字段标签：11.5 + 正字距，弱化成注脚 -->
-    <Style Selector="TextBlock.fieldlabel">
-        <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="LetterSpacing" Value="0.3" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
-        <Setter Property="Margin" Value="0,0,0,2" />
-    </Style>
-
-    <!-- 字段值：15，字距略收，行距放宽 -->
-    <Style Selector="TextBlock.fieldvalue">
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="LetterSpacing" Value="-0.1" />
-        <Setter Property="LineHeight" Value="20" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-
-    <!-- === iOS inset grouped list ===
-         一行行排在一个轻微抬升的容器里，行与行之间用**内缩的分隔线**切开；
-         不做"每行一张卡片"。这是 Apple 设置页的基本形。 -->
-    <Style Selector="Border.grouped">
-        <Setter Property="Background" Value="{DynamicResource TamaGroupedBrush}" />
-        <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="ClipToBounds" Value="True" />
-        <!-- 顶部 1px 亮边：模拟光打在材质上沿。比投影有效——暗色主题里投影几乎看不见 -->
-        <Setter Property="BorderBrush" Value="{DynamicResource TamaMaterialHighlight}" />
-        <Setter Property="BorderThickness" Value="0,1,0,0" />
-    </Style>
-
-    <Style Selector="Border.separator">
-        <Setter Property="Height" Value="1" />
-        <Setter Property="Background" Value="{DynamicResource TamaSeparatorBrush}" />
-        <Setter Property="Margin" Value="14,0,0,0" />
-    </Style>
-
-    <!-- 列表行：整行可点，左图标 + 文字，通高 -->
-    <Style Selector="Button.row">
-        <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Padding" Value="14,11" />
-        <Setter Property="MinHeight" Value="44" />
-        <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
-    </Style>
-
-    <!-- 危险行只换文字颜色：Button.danger 自带 1px 红框（桌面大按钮用的），
-         套在列表行上会凭空多出一个方框 -->
-    <Style Selector="Button.row.danger">
-        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-    </Style>
-
-    <!-- 列表行不要焦点框：一出现就是"凭空多出一个方框"，破坏 inset grouped 的干净边缘 -->
-    <Style Selector="Button.row">
-        <Setter Property="FocusAdorner" Value="{x:Null}" />
-    </Style>
-
-    <Style Selector="Button.row:focus /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="0" />
-    </Style>
-
-    <!-- 行高亮要贴住容器边缘（直角），否则分组容器里会浮出一块圆角色块 -->
-    <Style Selector="Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="CornerRadius" Value="0" />
-    </Style>
-
-    <Style Selector="Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="CornerRadius" Value="0" />
-    </Style>
-
-    <Style Selector="Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource TamaSeparatorBrush}" />
-    </Style>
-
-
-    <!-- Apple: 按下即反馈，用 scale(0.97) 而不是变淡（变淡像禁用） -->
-    <Style Selector="Grid.mobile Button">
+        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="FontSize" Value="12.5" />
         <Setter Property="RenderTransform" Value="none" />
         <Setter Property="Transitions">
             <Transitions>
@@ -915,14 +1006,184 @@
         <Setter Property="RenderTransform" Value="scale(0.97)" />
     </Style>
 
+    <Style Selector="Grid.mobile Button.chip">
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Padding" Value="10,3" />
+        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="FontSize" Value="11.5" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.tab">
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="Padding" Value="2,2" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.ghost">
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+
+    <Style Selector="Grid.mobile TextBox.field">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="11,7" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="Grid.mobile ListBox.tama ListBoxItem">
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+
+    <Style Selector="Grid.mobile ListBox.tama ListBoxItem:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+    </Style>
+
+    <!-- ==================== 列表内嵌 TOTP / 行内小动作 ==================== -->
+
+    <Style Selector="Button.totp">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.totp:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.copy">
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.copy /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.copy:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.copy:pointerover Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.copy">
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="MinWidth" Value="46" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="FontSize" Value="11.5" />
+    </Style>
+
+    <!-- 手机就地展开详情 -->
+    <Style Selector="Border.panel.inline">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Padding" Value="0,4,0,0" />
+    </Style>
+
+    <Style Selector="Border.card.inline">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Padding" Value="0,6" />
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    </Style>
+
+    <Style Selector="StackPanel.actions.inline">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+
+    <Style Selector="Button.action">
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaAccentBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+
+    <Style Selector="Button.action.muted">
+        <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.action.danger">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.action.danger TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.action.danger Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.action">
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="MinWidth" Value="46" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- iOS inset grouped 整行按钮 -->
+    <Style Selector="Button.row">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="14,11" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontSize" Value="14.5" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+
+    <Style Selector="Button.row.danger">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="Button.row:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+
+    <Style Selector="Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+    </Style>
+
+    <Style Selector="Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource TamaSeparatorBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.row">
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="MinHeight" Value="40" />
+    </Style>
+
     <Style Selector="Grid.mobile Button.row:pressed">
         <Setter Property="RenderTransform" Value="none" />
     </Style>
 
-
-    <!-- === 行尾的展开/收起箭头 ===
-         它本身就是按钮（展开时朝上、点了收起），所以不需要在底部再摆一个大"收起"。
-         尺寸写死 28 并放在文件末尾，才压得住 Grid.mobile Button 的 36 高。 -->
+    <!-- 列表行尾展开/收起按钮（放在末尾压住 Grid.mobile Button） -->
     <Style Selector="Button.chevron">
         <Setter Property="Width" Value="28" />
         <Setter Property="Height" Value="28" />
@@ -939,34 +1200,15 @@
         <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
 
+    <!-- ==================== 登录 / 恢复 ==================== -->
 
-    <!-- === 分组详情的字段装饰 ===
-         行首一个小图标承担"这是什么"的识别，省掉一个词；
-         比给每行上底色/加阴影更稳——暗色主题里阴影本来就看不清，纹理只会打架。 -->
-    <Style Selector="Path.fieldicon">
-        <Setter Property="Width" Value="16" />
-        <Setter Property="Height" Value="16" />
-        <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
-        <Setter Property="Opacity" Value="0.65" />
-        <Setter Property="VerticalAlignment" Value="Top" />
-    </Style>
-
-    <!-- 密码点阵用等宽，点与点之间才有稳定节奏（比例字体会挤在一起） -->
-    <Style Selector="TextBlock.fieldvalue.password">
-        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
-        <Setter Property="LetterSpacing" Value="1.5" />
-    </Style>
-
-    <!-- === 登录 / 恢复 ===
-         登录页的可选项是"任务入口"，不是一排同权重链接：
-         用整行可点、图标、标题和一句解释，把每个方法的作用说清楚。 -->
     <Style Selector="Border.authcard">
-        <Setter Property="Background" Value="{DynamicResource TamaGroupedBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource TamaMaterialHighlight}" />
-        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="22" />
-        <Setter Property="Padding" Value="24" />
-        <Setter Property="BoxShadow" Value="0 18 48 0 #66000000" />
+        <Setter Property="Padding" Value="28" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaAuthShadow}" />
     </Style>
 
     <Style Selector="Grid.mobile Border.authcard">
@@ -977,14 +1219,14 @@
     <Style Selector="Button.authaction">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="MinHeight" Value="58" />
-        <Setter Property="Padding" Value="12,9" />
-        <Setter Property="CornerRadius" Value="14" />
-        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="MinHeight" Value="54" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="Background" Value="{DynamicResource TamaInsetBrush}" />
     </Style>
 
     <Style Selector="Grid.mobile Button.authaction">
-        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="MinHeight" Value="52" />
         <Setter Property="Padding" Value="11,8" />
     </Style>
 
@@ -994,9 +1236,9 @@
     </Style>
 
     <Style Selector="Border.authoptionicon">
-        <Setter Property="Width" Value="36" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -1045,12 +1287,12 @@
         <Setter Property="Padding" Value="0,9" />
     </Style>
 
-    <!-- 设置页的"登录与恢复"：一张卡里按 Apple 设置页的 inset 思路分行，
-         不在每行再套一张小卡。状态只占右侧一枚短标签，解释紧贴标题。 -->
+    <!-- ==================== 设置页安全图标与状态徽标 ==================== -->
+
     <Style Selector="Border.securityheroicon">
-        <Setter Property="Width" Value="44" />
-        <Setter Property="Height" Value="44" />
-        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="Width" Value="42" />
+        <Setter Property="Height" Value="42" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -1058,15 +1300,15 @@
 
     <Style Selector="Border.securityheroicon Path.icon">
         <Setter Property="Fill" Value="{DynamicResource TamaAccentBrush}" />
-        <Setter Property="Width" Value="22" />
-        <Setter Property="Height" Value="22" />
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Border.securityicon">
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
@@ -1082,14 +1324,14 @@
     </Style>
 
     <Style Selector="Border.status">
-        <Setter Property="CornerRadius" Value="9" />
-        <Setter Property="Padding" Value="7,3" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="9,3" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
     </Style>
 
     <Style Selector="Border.status TextBlock">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="11.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TamaMutedBrush}" />
     </Style>
@@ -1110,9 +1352,17 @@
         <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
     </Style>
 
+    <Style Selector="Border.status.err">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+    </Style>
+
+    <Style Selector="Border.status.err TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
     <Style Selector="Grid.mobile Border.securityheroicon">
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Width" Value="38" />
+        <Setter Property="Height" Value="38" />
     </Style>
 
 </Styles>

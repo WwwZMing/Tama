@@ -9,39 +9,58 @@
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto"
-                  HorizontalContentAlignment="Center"
+                  HorizontalContentAlignment="Stretch"
                   VerticalContentAlignment="Center">
-        <Grid MaxWidth="420" Margin="16,12,16,24"
-              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid MaxWidth="420" Margin="20,16,20,24"
+              HorizontalAlignment="Stretch" VerticalAlignment="Center">
 
             <!-- 普通登录与应急恢复互斥，避免两套流程同时争夺注意力。 -->
             <Border Classes="card authcard" IsVisible="{Binding IsLoginVisible}">
-                <StackPanel Spacing="18">
-                    <StackPanel Spacing="8">
-                        <controls:BrandMark Width="48" Height="48"
-                                            Stroke="{DynamicResource TamaAccentBrush}"
-                                            HorizontalAlignment="Center" />
-                        <TextBlock Text="{Binding Title}" Classes="h1" HorizontalAlignment="Center" />
-                        <TextBlock Text="{Binding Subtitle}" Classes="muted" TextAlignment="Center" />
+                <StackPanel Spacing="20">
+                    <StackPanel Spacing="10">
+                        <Border Classes="brandbadge hero">
+                            <controls:BrandMark Stroke="White" />
+                        </Border>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding Title}" Classes="h1" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding Subtitle}" Classes="muted" TextAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Spacing="10">
                         <TextBox Classes="field" Text="{Binding Password}"
-                                 PasswordChar="●" PlaceholderText="主密码" />
+                                 MinHeight="44"
+                                 PasswordChar="●" PlaceholderText="输入主密码">
+                            <TextBox.InnerLeftContent>
+                                <Path Classes="icon" Data="{x:Static root:Icons.Lock}"
+                                      Width="16" Height="16" Margin="12,0,0,0" />
+                            </TextBox.InnerLeftContent>
+                        </TextBox>
                         <TextBox Classes="field" Text="{Binding ConfirmPassword}"
-                                 PasswordChar="●" PlaceholderText="再输入一次"
-                                 IsVisible="{Binding IsSetup}" />
+                                 MinHeight="44"
+                                 PasswordChar="●" PlaceholderText="再输入一次主密码"
+                                 IsVisible="{Binding IsSetup}">
+                            <TextBox.InnerLeftContent>
+                                <Path Classes="icon" Data="{x:Static root:Icons.Lock}"
+                                      Width="16" Height="16" Margin="12,0,0,0" />
+                            </TextBox.InnerLeftContent>
+                        </TextBox>
                         <TextBlock Text="{Binding Error}" Classes="error"
                                    IsVisible="{Binding Error, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
                         <Button Classes="primary" Content="{Binding SubmitText}"
+                                MinHeight="44" Margin="0,2,0,0"
                                 Command="{Binding SubmitCommand}"
                                 IsEnabled="{Binding !IsBusy}"
                                 IsDefault="True"
                                 HorizontalAlignment="Stretch" />
                     </StackPanel>
 
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="其他登录方式" Classes="label" Margin="2,0,0,0" />
+                    <StackPanel Spacing="8" IsVisible="{Binding HasAlternativeAuth}">
+                        <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="0,2,0,2">
+                            <Border Height="1" Background="{DynamicResource TamaSeparatorBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="其他方式" Classes="label" Margin="0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Height="1" Background="{DynamicResource TamaSeparatorBrush}" VerticalAlignment="Center" />
+                        </Grid>
 
                         <Button Classes="authaction"
                                 Command="{Binding BiometricCommand}"
@@ -49,15 +68,15 @@
                                 IsEnabled="{Binding !IsBusy}">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                 <Border Classes="authoptionicon">
-                                    <Path Classes="icon strong" Data="{x:Static root:Icons.Key}"
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Fingerprint}"
                                           Width="18" Height="18" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding BioText}" FontWeight="SemiBold" />
-                                    <TextBlock Text="Windows Hello、指纹或系统 PIN" Classes="muted" />
+                                    <TextBlock Text="{Binding BioText}" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="Windows Hello、指纹或系统 PIN" Classes="muted" FontSize="12" />
                                 </StackPanel>
                                 <Path Grid.Column="2" Classes="icon" Data="{x:Static root:Icons.Chevron}"
-                                      Width="15" Height="15" />
+                                      Width="15" Height="15" Opacity="0.6" />
                             </Grid>
                         </Button>
 
@@ -66,15 +85,15 @@
                                 IsVisible="{Binding HasOfflineTrustedRecovery}">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                 <Border Classes="authoptionicon">
-                                    <Path Classes="icon strong" Data="{x:Static root:Icons.User}"
-                                          Width="18" Height="18" />
+                                    <Path Classes="icon" Data="{x:Static root:Icons.QrCode}"
+                                          Width="17" Height="17" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="手机扫码登录" FontWeight="SemiBold" />
-                                    <TextBlock Text="扫描二维码，然后输入手机显示的登录码" Classes="muted" />
+                                    <TextBlock Text="手机扫码登录" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="扫描二维码并输入手机显示的登录码" Classes="muted" FontSize="12" />
                                 </StackPanel>
                                 <Path Grid.Column="2" Classes="icon" Data="{x:Static root:Icons.Chevron}"
-                                      Width="15" Height="15" />
+                                      Width="15" Height="15" Opacity="0.6" />
                             </Grid>
                         </Button>
 
@@ -83,15 +102,15 @@
                                 IsVisible="{Binding HasRecoveryPassphrase}">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                 <Border Classes="authoptionicon">
-                                    <Path Classes="icon strong" Data="{x:Static root:Icons.Key}"
-                                          Width="18" Height="18" />
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Key}"
+                                          Width="17" Height="17" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="用恢复口令恢复" FontWeight="SemiBold" />
-                                    <TextBlock Text="输入你设置过的那段口令" Classes="muted" />
+                                    <TextBlock Text="用恢复口令恢复" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="忘记主密码时输入你设置的恢复口令" Classes="muted" FontSize="12" />
                                 </StackPanel>
                                 <Path Grid.Column="2" Classes="icon" Data="{x:Static root:Icons.Chevron}"
-                                      Width="15" Height="15" />
+                                      Width="15" Height="15" Opacity="0.6" />
                             </Grid>
                         </Button>
 
@@ -100,15 +119,15 @@
                                 IsVisible="{Binding ShowLegacyRecoveryOption}">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                 <Border Classes="authoptionicon">
-                                    <Path Classes="icon strong" Data="{x:Static root:Icons.Shield}"
-                                          Width="18" Height="18" />
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Shield}"
+                                          Width="17" Height="17" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="用离线份额恢复" FontWeight="SemiBold" />
-                                    <TextBlock Text="高级：需要任意两份应急文件" Classes="muted" />
+                                    <TextBlock Text="用离线份额恢复" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="高级：需要任意两份应急文件" Classes="muted" FontSize="12" />
                                 </StackPanel>
                                 <Path Grid.Column="2" Classes="icon" Data="{x:Static root:Icons.Chevron}"
-                                      Width="15" Height="15" />
+                                      Width="15" Height="15" Opacity="0.6" />
                             </Grid>
                         </Button>
 

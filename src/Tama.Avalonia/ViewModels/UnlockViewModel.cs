@@ -113,23 +113,30 @@ public partial class UnlockViewModel : ObservableObject
     }
 
     partial void OnIsBioBusyChanged(bool value) => OnPropertyChanged(nameof(BioText));
-    partial void OnBioAvailableChanged(bool value) => OnPropertyChanged(nameof(Subtitle));
+    partial void OnBioAvailableChanged(bool value)
+    {
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(HasAlternativeAuth));
+    }
     partial void OnHasRecoveryChanged(bool value)
     {
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(ShowLegacyRecoveryOption));
+        OnPropertyChanged(nameof(HasAlternativeAuth));
     }
 
     partial void OnHasRecoveryPassphraseChanged(bool value)
     {
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(ShowLegacyRecoveryOption));
+        OnPropertyChanged(nameof(HasAlternativeAuth));
     }
 
     partial void OnHasOfflineTrustedRecoveryChanged(bool value)
     {
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(ShowLegacyRecoveryOption));
+        OnPropertyChanged(nameof(HasAlternativeAuth));
     }
     partial void OnIsRecoveryOpenChanged(bool value) => OnPropertyChanged(nameof(IsLoginVisible));
     partial void OnIsPassphraseRecoveryOpenChanged(bool value) => OnPropertyChanged(nameof(IsLoginVisible));
@@ -157,6 +164,8 @@ public partial class UnlockViewModel : ObservableObject
     public bool CanRecover => HasBothRecoveryShares && !IsBusy;
     public bool ShowLegacyRecoveryOption =>
         HasRecovery && !HasRecoveryPassphrase && !HasOfflineTrustedRecovery;
+    public bool HasAlternativeAuth =>
+        BioAvailable || HasOfflineTrustedRecovery || HasRecoveryPassphrase || ShowLegacyRecoveryOption;
     public string RecoverySubmitText => IsBusy ? "正在恢复…" : "恢复并解锁";
     public bool IsLoginVisible => !IsRecoveryOpen && !IsPassphraseRecoveryOpen
                                   && !IsTrustedDeviceRecoveryOpen
