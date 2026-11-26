@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Tama.Core.Contracts;
 using Tama.Core.Interfaces;
@@ -121,6 +122,11 @@ public class FolderService : IFolderApi
                 // 也违背了"离线也能用"。
                 Log.Warning(ex, "Folder create push failed, keeping it local and queued");
             }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encKey);
+                CryptographicOperations.ZeroMemory(macKey);
+            }
         }
 
         // 离线/无账号/推送失败：纯本地文件夹（pending/create，等后台队列 PendingSyncProcessor 推）。
@@ -180,6 +186,11 @@ public class FolderService : IFolderApi
                 // 断网是抛异常而不是返回 false —— 接住它，走下面的排队分支（与条目一致）
                 Log.Warning(ex, "Folder rename push failed, queuing it");
             }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encKey);
+                CryptographicOperations.ZeroMemory(macKey);
+            }
         }
 
         // 离线/无账号/推送失败：改本地行 + 落下操作字段，交给后台队列（PendingSyncProcessor）
@@ -214,7 +225,7 @@ public class FolderService : IFolderApi
         var keys = await _accounts.FindBitwardenAccount(null);
         if (keys != null)
         {
-            var (accountId, accessToken, _, _) = keys.Value;
+            var (accountId, accessToken, encKey, macKey) = keys.Value;
             try
             {
                 if (await _bitwarden.DeleteFolderAsync(accessToken, id))
@@ -226,6 +237,11 @@ public class FolderService : IFolderApi
             catch (Exception ex)
             {
                 Log.Warning(ex, "Folder delete push failed for {Id}, queuing it", folder.Id);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encKey);
+                CryptographicOperations.ZeroMemory(macKey);
             }
 
             // 推送没成功 → 排进队列等后台重试，**不再抛错**：

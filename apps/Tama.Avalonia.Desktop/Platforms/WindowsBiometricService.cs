@@ -45,10 +45,11 @@ public sealed class WindowsBiometricService : IBiometricService
         var key = LoadKey();
         if (key == null) return null; // 密钥缺失绝不回退明文
 
+        byte[]? plain = null;
         try
         {
             var iv = RandomNumberGenerator.GetBytes(12);
-            var plain = Encoding.UTF8.GetBytes(password);
+            plain = Encoding.UTF8.GetBytes(password);
             var cipher = new byte[plain.Length];
             var tag = new byte[16];
             using var aes = new AesGcm(key, 16);
@@ -68,6 +69,7 @@ public sealed class WindowsBiometricService : IBiometricService
         }
         finally
         {
+            if (plain is not null) CryptographicOperations.ZeroMemory(plain);
             CryptographicOperations.ZeroMemory(key);
         }
     }
@@ -78,6 +80,7 @@ public sealed class WindowsBiometricService : IBiometricService
         var key = LoadKey();
         if (key == null) return null;
 
+        byte[]? plain = null;
         try
         {
             var parts = encrypted.Split('.');
@@ -89,7 +92,7 @@ public sealed class WindowsBiometricService : IBiometricService
 
             var cipher = ct.AsSpan(0, ct.Length - 16);
             var tag = ct.AsSpan(ct.Length - 16);
-            var plain = new byte[cipher.Length];
+            plain = new byte[cipher.Length];
             using var aes = new AesGcm(key, 16);
             aes.Decrypt(iv, cipher, tag, plain);
             return Encoding.UTF8.GetString(plain);
@@ -101,6 +104,7 @@ public sealed class WindowsBiometricService : IBiometricService
         }
         finally
         {
+            if (plain is not null) CryptographicOperations.ZeroMemory(plain);
             CryptographicOperations.ZeroMemory(key);
         }
     }

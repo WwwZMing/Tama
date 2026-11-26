@@ -25,7 +25,6 @@ public class AuthSessionService : IAuthSession
 
     public bool IsSetup { get; private set; }
     public bool IsUnlocked => _dbKeyService.IsUnlocked;
-    public string? Password { get; private set; }
     public bool HasModernDeviceCredential
     {
         get
@@ -125,7 +124,6 @@ public class AuthSessionService : IAuthSession
             _accessStore.Save(access);
             File.WriteAllText(AppPaths.FingerprintPath, JsonSerializer.Serialize(fingerprint));
 
-            Password = password;
             IsSetup = true;
             _lastMasterPasswordVerifiedAt = DateTime.UtcNow; // setup 已输入主密码，72h 计时开始
             SaveSessionState();
@@ -187,7 +185,6 @@ public class AuthSessionService : IAuthSession
 
             _dbKeyService.SetKey(key);
             keyInstalled = true;
-            Password = password;
             _lastMasterPasswordVerifiedAt = DateTime.UtcNow; // 用真密码解锁成功，刷新 72h 计时
             SaveSessionState();
             TryAutoEnrollDeviceCredential(key);
@@ -239,11 +236,6 @@ public class AuthSessionService : IAuthSession
             if (!string.IsNullOrEmpty(newPassword))
             {
                 _accessStore.UpdatePassword(access, newPassword, vaultKey);
-                Password = newPassword;
-            }
-            else
-            {
-                Password = null;
             }
 
             IsSetup = true;
@@ -313,8 +305,10 @@ public class AuthSessionService : IAuthSession
 
     public void Lock()
     {
-        Password = null;
         _dbKeyService.Lock();
+        // Microsoft.Data.Sqlite 默认开启连接池：不清池的话，带 SQLite3MC 密钥上下文与解密页缓存的
+        // 原生连接在锁定后仍可能留在池里等待复用来不及释放。
+        SqliteConnection.ClearAllPools();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         // 注意：不重置 _lastMasterPasswordVerifiedAt——锁定后指纹解锁仍受 72h 策略约束

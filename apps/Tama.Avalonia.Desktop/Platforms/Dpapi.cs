@@ -47,9 +47,23 @@ internal static class Dpapi
     private static byte[] FromBlob(DATA_BLOB blob)
     {
         var result = new byte[blob.cbData];
-        Marshal.Copy(blob.pbData, result, 0, blob.cbData);
-        LocalFree(blob.pbData);
-        return result;
+        try
+        {
+            Marshal.Copy(blob.pbData, result, 0, blob.cbData);
+            return result;
+        }
+        finally
+        {
+            ZeroUnmanaged(blob.pbData, blob.cbData);
+            LocalFree(blob.pbData);
+        }
+    }
+
+    private static void ZeroUnmanaged(IntPtr ptr, int length)
+    {
+        if (ptr == IntPtr.Zero || length <= 0) return;
+        Marshal.Copy(new byte[length], 0, ptr, length);
+        Thread.MemoryBarrier();
     }
 
     public static byte[] Protect(byte[] data)
@@ -64,6 +78,7 @@ internal static class Dpapi
         }
         finally
         {
+            ZeroUnmanaged(input.pbData, input.cbData);
             Marshal.FreeHGlobal(input.pbData);
         }
     }
@@ -80,6 +95,7 @@ internal static class Dpapi
         }
         finally
         {
+            ZeroUnmanaged(input.pbData, input.cbData);
             Marshal.FreeHGlobal(input.pbData);
         }
     }

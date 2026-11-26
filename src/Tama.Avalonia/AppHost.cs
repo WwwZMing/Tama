@@ -179,6 +179,7 @@ public static class AvaloniaServiceCollectionExtensions
         services.AddSingleton<AppSession>();
         services.AddSingleton<ShellAccessor>();
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<AutoLockService>();
         services.AddSingleton<ClipboardService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<VaultIoService>();

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Tama.Core.Contracts;
 using Tama.Core.Interfaces;
@@ -115,8 +116,19 @@ public class AuthService : IAuthApi
                     return;
                 }
 
+                string accountId;
+                try
+                {
+                    accountId = keys.Value.accountId;
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(keys.Value.encKey);
+                    CryptographicOperations.ZeroMemory(keys.Value.macKey);
+                }
+
                 var auth = scope.ServiceProvider.GetRequiredService<AuthService>();
-                var result = await auth.SyncNow(keys.Value.accountId);
+                var result = await auth.SyncNow(accountId);
                 if (result.Busy)
                 {
                     // 另一次拉取（定时轮询 / 用户手动同步）正在跑，它会自己广播结果
@@ -428,13 +440,24 @@ public class AuthService : IAuthApi
         var keys = await _accounts.FindBitwardenAccount(accountId)
             ?? throw new TamaException("账号不存在或缺少密钥材料，请重新登录该账号");
 
-        return await AuthRefresh(new RefreshRequest
+        RefreshRequest request;
+        try
         {
-            AccountId = keys.accountId,
-            AccessToken = keys.accessToken,
-            DerivedEncKey = Convert.ToBase64String(keys.encKey),
-            DerivedMacKey = Convert.ToBase64String(keys.macKey),
-        });
+            request = new RefreshRequest
+            {
+                AccountId = keys.accountId,
+                AccessToken = keys.accessToken,
+                DerivedEncKey = Convert.ToBase64String(keys.encKey),
+                DerivedMacKey = Convert.ToBase64String(keys.macKey),
+            };
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(keys.encKey);
+            CryptographicOperations.ZeroMemory(keys.macKey);
+        }
+
+        return await AuthRefresh(request);
     }
 
     /// <summary>
@@ -523,7 +546,7 @@ public class AuthService : IAuthApi
             DerivedMacKey = req.DerivedMacKey,
             KdfIterations = req.KdfIterations,
         };
-        account.EncryptSensitiveFields(_dbKeyService.GetKey());
+        _dbKeyService.UseKey(key => account.EncryptSensitiveFields(key));
         _db.Accounts.Add(account);
         await _db.SaveChangesAsync();
         return new AuthAddAccountResponse(account.Id);

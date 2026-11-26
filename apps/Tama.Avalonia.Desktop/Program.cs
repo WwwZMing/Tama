@@ -31,6 +31,8 @@ internal static class Program
         {
             // 沉浸式标题栏：DWM 给系统 caption 上主题色（Win11 22000+；老系统自动退化为默认色）
             PlatformHooks.ApplyWindowChrome = Win32WindowChrome.Apply;
+            // 锁屏 / 休眠自动锁定：挂在主窗口 WndProc 上，休眠落盘前同步清密钥与连接池
+            PlatformHooks.AttachSystemLockMonitor = Win32SessionMonitor.Attach;
 
             // Windows 平台能力：DPAPI 保护的密钥 + Windows Hello 门禁
             services.AddSingleton<IBiometricService, WindowsBiometricService>();

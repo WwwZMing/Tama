@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Tama.Core.Interfaces;
@@ -70,7 +71,7 @@ public class PendingSyncProcessor
         byte[] encKey, macKey;
         try
         {
-            account.DecryptSensitiveFields(_keyService.GetKey());
+            _keyService.UseKey(key => account.DecryptSensitiveFields(key));
             encKey = Convert.FromBase64String(account.DerivedEncKey ?? string.Empty);
             macKey = Convert.FromBase64String(account.DerivedMacKey ?? string.Empty);
         }
@@ -81,9 +82,18 @@ public class PendingSyncProcessor
             return PendingSyncOutcome.None;
         }
 
-        var now = DateTime.UtcNow;
-        var ciphers = await PushCiphersAsync(account, encKey, macKey, now, ct);
-        var folders = await PushFoldersAsync(account, encKey, macKey, now, ct);
+        int ciphers, folders;
+        try
+        {
+            var now = DateTime.UtcNow;
+            ciphers = await PushCiphersAsync(account, encKey, macKey, now, ct);
+            folders = await PushFoldersAsync(account, encKey, macKey, now, ct);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(encKey);
+            CryptographicOperations.ZeroMemory(macKey);
+        }
 
         await _dbVault.SaveChangesAsync(ct);
         await _db.SaveChangesAsync(ct);

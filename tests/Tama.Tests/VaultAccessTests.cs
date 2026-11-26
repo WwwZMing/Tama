@@ -455,7 +455,6 @@ internal sealed class AlwaysUnlockedAuthSession : IAuthSession
 {
     public bool IsSetup => true;
     public bool IsUnlocked => true;
-    public string? Password => null;
     public bool HasModernDeviceCredential => true;
     public bool RequireMasterPasswordRecheck() => false;
 
@@ -470,7 +469,6 @@ internal sealed class RecordingAuthSession : IAuthSession
 {
     public bool IsSetup => true;
     public bool IsUnlocked { get; private set; } = true;
-    public string? Password => null;
     public bool HasModernDeviceCredential => true;
     public byte[] LastVaultKey { get; private set; } = [];
     public string? LastNewPassword { get; private set; }

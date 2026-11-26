@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Tama.Core;
 using Tama.Core.Contracts;
 using Tama.Core.Formats;
@@ -117,7 +118,7 @@ public class CipherService : IVaultApi
             hasTotp, hasPasskey);
 
         return new CipherSearchResponse(
-            ciphers.Select(ToDto).ToList(),
+            ciphers.Select(ToSummaryDto).ToList(),
             folders.Select(f => new FolderDto(f.Id.ToString(), f.Name, f.SyncStatus)).ToList(),
             facets);
     }
@@ -209,9 +210,9 @@ public class CipherService : IVaultApi
         if (keys != null)
         {
             var (_, accessToken, encKey, macKey) = keys.Value;
-            var body = CipherMapper.ToRemoteBody(localCipher, encKey, macKey);
             try
             {
+                var body = CipherMapper.ToRemoteBody(localCipher, encKey, macKey);
                 var result = await _bitwarden.CreateCipherAsync(accessToken, Convert.ToBase64String(encKey), Convert.ToBase64String(macKey), body);
                 if (result != null)
                 {
@@ -232,6 +233,11 @@ public class CipherService : IVaultApi
             {
                 Log.Warning(ex, "Cipher create push failed, keeping pending");
             }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encKey);
+                CryptographicOperations.ZeroMemory(macKey);
+            }
         }
 
         // 离线或推送失败：保留本地 pending 记录，由 SyncWorker 重试
@@ -251,9 +257,9 @@ public class CipherService : IVaultApi
         if (keys == null) return;   // 纯本地库：保持 pending，等关联账号后由 SyncWorker 推
 
         var (_, accessToken, encKey, macKey) = keys.Value;
-        var body = CipherMapper.ToRemoteBody(local, encKey, macKey);
         try
         {
+            var body = CipherMapper.ToRemoteBody(local, encKey, macKey);
             if (await _bitwarden.UpdateCipherAsync(accessToken, req.Id, body))
             {
                 MarkSynced(local);
@@ -263,6 +269,11 @@ public class CipherService : IVaultApi
         catch (Exception ex)
         {
             Log.Warning(ex, "Cipher update push failed, keeping pending");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(encKey);
+            CryptographicOperations.ZeroMemory(macKey);
         }
     }
 
@@ -290,9 +301,9 @@ public class CipherService : IVaultApi
         if (keys == null) return;
 
         var (_, accessToken, encKey, macKey) = keys.Value;
-        var body = CipherMapper.ToRemoteBody(local, encKey, macKey);
         try
         {
+            var body = CipherMapper.ToRemoteBody(local, encKey, macKey);
             if (await _bitwarden.UpdateCipherAsync(accessToken, local.Id.ToString(), body))
             {
                 MarkSynced(local);
@@ -302,6 +313,11 @@ public class CipherService : IVaultApi
         catch (Exception ex)
         {
             Log.Warning(ex, "Favorite push failed, keeping pending");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(encKey);
+            CryptographicOperations.ZeroMemory(macKey);
         }
     }
 
@@ -372,6 +388,11 @@ public class CipherService : IVaultApi
             {
                 Log.Warning(ex, "Cipher delete push failed, keeping pending");
             }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encKey);
+                CryptographicOperations.ZeroMemory(macKey);
+            }
         }
 
         // 离线或推送失败：本地软删 + pending delete，由 SyncWorker 重试（回收站语义）
@@ -416,6 +437,22 @@ public class CipherService : IVaultApi
     }
 
     // === DTO 映射 ===
+
+    /// <summary>
+    /// 列表摘要 DTO：刻意剥离明文密码与备注，避免解锁后把全库明文密码长期挂在 UI 列表内存里。
+    /// 保留名称、用户名、URI 与 TOTP（列表页实时展示验证码需要），完整敏感字段由 <see cref="Get"/> 按需取。
+    /// </summary>
+    public static CipherDto ToSummaryDto(Cipher c) => new(
+        Id: c.Id.ToString(),
+        Type: (int)c.Type,
+        Name: c.Name,
+        Notes: null,
+        Favorite: c.Favorite,
+        FolderId: c.FolderId?.ToString(),
+        Login: c.Login != null ? new CipherLoginDto(c.Login.Username, Password: null, c.Login.Uris, c.Login.Totp) : null,
+        CreatedDate: c.CreatedAt,
+        RevisionDate: c.UpdatedAt,
+        SyncStatus: c.SyncStatus);
 
     public static CipherDto ToDto(Cipher c) => new(
         Id: c.Id.ToString(),

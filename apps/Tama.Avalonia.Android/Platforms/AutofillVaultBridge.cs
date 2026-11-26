@@ -56,18 +56,24 @@ internal sealed class AutofillVaultBridge : IDisposable
                 Query = query,
             }).GetAwaiter().GetResult();
 
-            return result.Ciphers
-                .Where(c => c.Login != null)
-                .Select(c => new VaultCipher(
-                    c.Id,
-                    c.Name ?? "",
-                    c.Login!.Username ?? "",
-                    c.Login.Password ?? "",
-                    c.Login.Uris ?? new List<string>(),
-                    c.Notes,
-                    c.Favorite,
-                    c.FolderId))
-                .ToList();
+            // Search 只返回摘要（不含明文密码/备注），命中条目按需 Get 取完整凭据
+            var matches = new List<VaultCipher>();
+            foreach (var item in result.Ciphers)
+            {
+                if (item.Login == null) continue;
+                var full = _vault.Get(item.Id).GetAwaiter().GetResult();
+                if (full?.Login == null) continue;
+                matches.Add(new VaultCipher(
+                    full.Id,
+                    full.Name ?? "",
+                    full.Login.Username ?? "",
+                    full.Login.Password ?? "",
+                    full.Login.Uris ?? new List<string>(),
+                    full.Notes,
+                    full.Favorite,
+                    full.FolderId));
+            }
+            return matches;
         }
         catch
         {

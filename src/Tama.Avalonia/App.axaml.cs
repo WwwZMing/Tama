@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Platform;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -27,9 +29,13 @@ public partial class App : Application
 
         var services = env.Host.Services;
         services.GetRequiredService<ThemeService>().Initialize();
+        var autoLock = services.GetRequiredService<AutoLockService>();
 
         var shell = new ShellViewModel(env.Session, services.GetRequiredService<ThemeService>(),
-            services.GetRequiredService<ShellAccessor>());
+            services.GetRequiredService<ShellAccessor>(), autoLock);
+
+        PlatformHooks.SystemLockRequested = autoLock.TriggerSystemLock;
+        PlatformHooks.AppResumed = autoLock.EvaluateNow;
 
         // 剪贴板与文件选择器要用 TopLevel；两种生命周期取值方式不同，收在一个 lambda 里
         TopLevel? CurrentTopLevel() => ApplicationLifetime switch
@@ -48,6 +54,8 @@ public partial class App : Application
         {
             var window = new MainWindow { DataContext = shell };
             desktopLifetime.MainWindow = window;
+            AttachActivityTracking(window, autoLock);
+            window.Activated += (_, _) => autoLock.EvaluateNow();
 
             // 窄窗口切换成单栏（与手机同一套布局），阈值和 Blazor 版的 640px 断点不是一回事：
             // 这里是"列表 340 + 详情最少 420"的物理下限。
@@ -67,6 +75,8 @@ public partial class App : Application
 
                 // 沉浸式标题栏：把系统 caption / 边框染成主题色（平台头实现，没实现就是空操作）
                 PlatformHooks.WindowChrome(window);
+                // 挂上系统锁屏 / 休眠监听（桌面 Windows 平台头实现）
+                PlatformHooks.SystemLockMonitor(window, autoLock.TriggerSystemLock);
 
                 await shell.InitializeAsync();
 #if DEBUG
@@ -80,6 +90,7 @@ public partial class App : Application
             shell.IsCompact = true;
             var singleViewRoot = new ShellView { DataContext = shell };
             singleView.MainView = singleViewRoot;
+            AttachActivityTracking(singleViewRoot, autoLock);
 
             // 挂到可视树之后才能拿到 TopLevel / InsetsManager
             singleViewRoot.AttachedToVisualTree += (_, _) => ConfigureMobileInsets(singleViewRoot);
@@ -175,6 +186,20 @@ public partial class App : Application
     {
         var light = ActualThemeVariant == ThemeVariant.Light;
         insets.SystemBarColor = Color.Parse(light ? "#F4F5FA" : "#0D0E14");
+    }
+
+    /// <summary>
+    /// 在根控件上走隧道监听全部用户交互，刷新无操作自动锁定计时器（handledEventsToo = true，
+    /// 避免被 TextBox / Button 消费掉的按键与点击漏记）。
+    /// </summary>
+    private static void AttachActivityTracking(InputElement root, AutoLockService autoLock)
+    {
+        const RoutingStrategies all = RoutingStrategies.Tunnel | RoutingStrategies.Bubble;
+        root.AddHandler(InputElement.PointerPressedEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
+        root.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
+        root.AddHandler(InputElement.KeyDownEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
+        root.AddHandler(InputElement.TextInputEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
+        root.AddHandler(InputElement.PointerMovedEvent, (_, _) => autoLock.RecordPointerMove(), all, handledEventsToo: true);
     }
 
     /// <summary>桌面头在窗口出现前调用一次，保证 <c>ThemeVariant</c> 在首帧就正确。</summary>

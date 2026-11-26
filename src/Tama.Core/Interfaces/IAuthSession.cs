@@ -12,7 +12,6 @@ public interface IAuthSession
 {
     bool IsSetup { get; }
     bool IsUnlocked { get; }
-    string? Password { get; }
     Task<bool> IsSetupAsync();
     Task SetupAsync(string password);
     Task<bool> UnlockAsync(string password);

@@ -76,6 +76,13 @@ public static class AppPaths
     /// 就按同一套"一个偏好一个文件"的约定落在数据目录。
     /// </summary>
     public static string AutoBioPath => Path.Combine(DataDir, "auto-bio.txt");
+
+    /// <summary>无操作自动锁定分钟数（0 = 从不；文件不存在 = 默认 5 分钟）。</summary>
+    public static string AutoLockMinutesPath => Path.Combine(DataDir, "auto-lock.txt");
+
+    /// <summary>系统锁屏/休眠时立即锁定开关（内容为 <c>off</c> 表示关闭；文件不存在 = 开启）。</summary>
+    public static string LockOnSystemLockPath => Path.Combine(DataDir, "lock-on-system-lock.txt");
+
     public static string BridgePortPath => Path.Combine(DataDir, "bridge.port");
 
     /// <summary>

@@ -36,7 +36,7 @@ public class BitwardenAccountService
         if (account == null || string.IsNullOrEmpty(account.DerivedEncKey) || string.IsNullOrEmpty(account.DerivedMacKey))
             return null;
 
-        account.DecryptSensitiveFields(_dbKeyService.GetKey());
+        _dbKeyService.UseKey(key => account.DecryptSensitiveFields(key));
         var encKey = Convert.FromBase64String(account.DerivedEncKey);
         var macKey = Convert.FromBase64String(account.DerivedMacKey);
         return (account.Id, account.AccessToken, encKey, macKey);
@@ -52,14 +52,13 @@ public class BitwardenAccountService
             // 库里的字段是密文（"enc:…"），而本方法要把新 token 写回去 → 自己解密、写完再加密。
             // 以前这里不解密，能跑通纯属**巧合**：FindBitwardenAccount 先把同一个被跟踪实例解成了
             // 明文，这里才拿到明文 refresh token。那也正是"明文落库"的来源，现在两边都修掉了。
-            var key = _dbKeyService.GetKey();
-            account.DecryptSensitiveFields(key);
+            _dbKeyService.UseKey(key => account.DecryptSensitiveFields(key));
             var result = await _bitwarden.RefreshTokenAsync(account.RefreshToken, account.AccessToken);
             if (result == null) return null;
 
             account.AccessToken = result.AccessToken;
             account.RefreshToken = result.RefreshToken;
-            account.EncryptSensitiveFields(key);   // 存回去之前必须重新加密
+            _dbKeyService.UseKey(key => account.EncryptSensitiveFields(key));   // 存回去之前必须重新加密
             await _db.SaveChangesAsync();
 
             Console.WriteLine($"[Tama] Token refreshed for {account.Email}");

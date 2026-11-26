@@ -90,7 +90,39 @@
             </StackPanel>
 
             <!-- ==================== Tab 1：登录与恢复 ==================== -->
-            <Border Classes="card" IsVisible="{Binding IsSecurityTab}">
+            <StackPanel Spacing="14" IsVisible="{Binding IsSecurityTab}">
+                <!-- 自动锁定 -->
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="securityicon">
+                                <Path Classes="icon" Data="{x:Static root:Icons.Lock}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="自动锁定" Classes="h2" />
+                                <TextBlock Text="{Binding AutoLockSummary}" Classes="muted" />
+                            </StackPanel>
+                        </Grid>
+                        <Border Classes="segtabs" HorizontalAlignment="Left">
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock1Min}" Content="1 分钟"
+                                        Command="{Binding SetAutoLock1MinCommand}" Margin="1" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock5Min}" Content="5 分钟"
+                                        Command="{Binding SetAutoLock5MinCommand}" Margin="1" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock15Min}" Content="15 分钟"
+                                        Command="{Binding SetAutoLock15MinCommand}" Margin="1" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock30Min}" Content="30 分钟"
+                                        Command="{Binding SetAutoLock30MinCommand}" Margin="1" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLockNever}" Content="从不"
+                                        Command="{Binding SetAutoLockNeverCommand}" Margin="1" />
+                            </WrapPanel>
+                        </Border>
+                        <CheckBox Content="系统锁屏或休眠时立即锁定" IsChecked="{Binding LockOnSystemLock}" FontSize="12.5" />
+                        <TextBlock Text="锁定时立即清零内存中的保险库根密钥并释放数据库连接池。" Classes="muted" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
                 <StackPanel Spacing="18">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                         <Border Classes="securityheroicon">
@@ -463,7 +495,8 @@
                         </StackPanel>
                     </Expander>
                 </StackPanel>
-            </Border>
+                </Border>
+            </StackPanel>
 
             <!-- ==================== Tab 2：数据备份 ==================== -->
             <StackPanel Spacing="14" IsVisible="{Binding IsBackupTab}">
