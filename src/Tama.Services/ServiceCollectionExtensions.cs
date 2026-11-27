@@ -56,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PasswordService>();
         services.AddScoped<PasskeyService>();
         services.AddScoped<WebAuthnService>();
+        services.AddScoped<NativePasskeyEngine>();
         services.AddScoped<KeePassImportService>();
         // 网络校时：TOTP 必须用真实时间算（本机钟错了验证码就全错，见 ClockContracts 注释）。
         services.AddScoped<NetworkClockService>();

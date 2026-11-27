@@ -38,17 +38,24 @@ public class PasskeyService : IPasskeyApi
     private readonly TamaDbContext _dbVault;
     private readonly DatabaseKeyService _dbKeyService;
     private readonly IPasskeyPlatformService _platform;
+    private readonly INativePasskeyProviderService? _nativeProvider;
     private static readonly ILogger Log = Serilog.Log.ForContext<PasskeyService>();
 
     /// <summary>导入结果里最多带回几条逐条原因（够定位问题即可，别把整个文件摊到界面上）。</summary>
     private const int MaxWarnings = 5;
 
-    public PasskeyService(AuthDbContext db, TamaDbContext dbVault, DatabaseKeyService dbKeyService, IPasskeyPlatformService platform)
+    public PasskeyService(
+        AuthDbContext db,
+        TamaDbContext dbVault,
+        DatabaseKeyService dbKeyService,
+        IPasskeyPlatformService platform,
+        INativePasskeyProviderService? nativeProvider = null)
     {
         _db = db;
         _dbVault = dbVault;
         _dbKeyService = dbKeyService;
         _platform = platform;
+        _nativeProvider = nativeProvider;
     }
 
     /// <summary>设备是否支持 Passkey：Windows 查 Windows Hello，Android 反射检测 Credential Manager</summary>
@@ -69,6 +76,7 @@ public class PasskeyService : IPasskeyApi
         _dbVault.PasskeyCredentials.Remove(record);
         await _dbVault.SaveChangesAsync();
         Log.Information("Deleted passkey {CredentialId} ({RpId})", record.CredentialId, record.RpId);
+        await TrySyncNativeCacheAsync();
     }
 
     /// <summary>
@@ -86,6 +94,18 @@ public class PasskeyService : IPasskeyApi
         var synced = await LoadBitwardenPasskeys(accountId);
         var seen = local.Select(x => x.CredentialId).ToHashSet(StringComparer.Ordinal);
         return local.Concat(synced.Where(s => seen.Add(s.CredentialId))).ToList();
+    }
+
+    public async Task<List<PasskeySyncItem>> ListLocalSyncItems()
+    {
+        var records = await _dbVault.PasskeyCredentials.AsNoTracking()
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync();
+        return records
+            .Select(WebAuthn.NativePasskeyEngine.TryBuildSyncItem)
+            .Where(x => x is not null)
+            .Cast<PasskeySyncItem>()
+            .ToList();
     }
 
     // ───────────────────────────── 导入 / 启用 ─────────────────────────────
@@ -400,7 +420,10 @@ public class PasskeyService : IPasskeyApi
         }
 
         if (imported > 0)
+        {
             await _dbVault.SaveChangesAsync();
+            await TrySyncNativeCacheAsync();
+        }
 
         Log.Information("Passkey import: {Imported} imported, {Skipped} already present, {Failed} failed",
             imported, skipped, failed);
@@ -729,7 +752,90 @@ public class PasskeyService : IPasskeyApi
         _dbVault.PasskeyCredentials.Add(record);
         await _dbVault.SaveChangesAsync();
         Log.Information("Created soft passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
+        await TrySyncNativeCacheAsync();
         return record;
+    }
+
+    /// <summary>
+    /// 原生平台插件专用：按 WebAuthn 规范为当前注册请求生成全新的凭据（不复用同名旧键，
+    /// 同一 rpId+userHandle 存在旧记录时按 WebAuthn 规范覆盖替换，并保留 RP 显示名）。
+    /// </summary>
+    internal async Task<PasskeyCredentialRecord> CreateNativeCredentialAsync(
+        string rpId, string rpName, string userName, string userHandle, string keyType = "ec")
+    {
+        // WebAuthn 规范：同一 (rpId, userHandle) 重新注册可发现凭据时应覆盖旧凭据
+        var existing = await _dbVault.PasskeyCredentials
+            .FirstOrDefaultAsync(p => p.RpId == rpId && p.UserHandle == userHandle);
+        if (existing is not null)
+            _dbVault.PasskeyCredentials.Remove(existing);
+
+        byte[] publicKey, privateKey;
+        if (keyType == "rsa")
+        {
+            using var rsa = RSA.Create(2048);
+            publicKey = rsa.ExportSubjectPublicKeyInfo();
+            privateKey = rsa.ExportPkcs8PrivateKey();
+        }
+        else
+        {
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            publicKey = ecdsa.ExportSubjectPublicKeyInfo();
+            privateKey = ecdsa.ExportPkcs8PrivateKey();
+        }
+
+        string encryptedPrivateKey;
+        try
+        {
+            encryptedPrivateKey = _dbKeyService.UseKey(key => EncryptKey(privateKey, key));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(privateKey);
+        }
+
+        var credIdBytes = RandomNumberGenerator.GetBytes(32);
+        var record = new PasskeyCredentialRecord
+        {
+            CredentialId = Base64Url(credIdBytes),
+            RpId = rpId,
+            RpName = string.IsNullOrWhiteSpace(rpName) ? rpId : rpName,
+            UserName = userName,
+            UserHandle = userHandle,
+            PublicKey = Convert.ToBase64String(publicKey),
+            EncryptedPrivateKey = encryptedPrivateKey,
+            Counter = 0,
+            CreatedAt = DateTime.UtcNow,
+        };
+        _dbVault.PasskeyCredentials.Add(record);
+        await _dbVault.SaveChangesAsync();
+        Log.Information("Created native passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
+        return record;
+    }
+
+    /// <summary>尽力把本机通行密钥元数据同步到系统原生选择器；未启用或失败不阻塞业务。</summary>
+    private async Task TrySyncNativeCacheAsync()
+    {
+        if (_nativeProvider is null || !_nativeProvider.IsPlatformSupported) return;
+        try
+        {
+            var status = _nativeProvider.GetStatus();
+            if (status.State is not (NativePasskeyState.Enabled or NativePasskeyState.DisabledInSettings))
+                return;
+
+            var records = await _dbVault.PasskeyCredentials.AsNoTracking()
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync();
+            var items = records
+                .Select(WebAuthn.NativePasskeyEngine.TryBuildSyncItem)
+                .Where(x => x is not null)
+                .Cast<PasskeySyncItem>()
+                .ToList();
+            await _nativeProvider.SyncCredentialsAsync(items);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "Best-effort native passkey metadata sync failed");
+        }
     }
 
     // === 私钥 AES-GCM 加密（与 DatabaseKeyService 主密码派生密钥绑定） ===

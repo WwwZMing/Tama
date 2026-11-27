@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Tama.Avalonia.Services;
 using Tama.Core.Contracts;
+using Tama.Core.Interfaces;
 
 namespace Tama.Avalonia.ViewModels;
 
@@ -43,7 +44,38 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
     [ObservableProperty] private bool _isAvailable;
     [ObservableProperty] private bool _isEmpty;
 
+    // Windows 11 原生通行密钥提供程序状态
+    [ObservableProperty] private bool _showNativeProvider;
+    [ObservableProperty] private NativePasskeyState _nativeState;
+    [ObservableProperty] private string _nativeSummary = "";
+    [ObservableProperty] private string? _nativeDetail;
+    [ObservableProperty] private bool _isNativeBusy;
+
+    public bool IsNativeEnabled => NativeState == NativePasskeyState.Enabled;
+    public bool IsNativeRegistered => NativeState is NativePasskeyState.Enabled or NativePasskeyState.DisabledInSettings;
+    public bool CanRegisterNative => NativeState == NativePasskeyState.NotRegistered;
+    public bool CanOpenNativeSettings => NativeState is NativePasskeyState.DisabledInSettings or NativePasskeyState.Enabled;
+
+    public string NativeBadgeText => NativeState switch
+    {
+        NativePasskeyState.Enabled => "已启用",
+        NativePasskeyState.DisabledInSettings => "待在设置开启",
+        NativePasskeyState.NotRegistered => "未注册",
+        NativePasskeyState.NeedsPackaging => "需挂接包身份",
+        _ => "不支持",
+    };
+
+    partial void OnNativeStateChanged(NativePasskeyState value)
+    {
+        OnPropertyChanged(nameof(IsNativeEnabled));
+        OnPropertyChanged(nameof(IsNativeRegistered));
+        OnPropertyChanged(nameof(CanRegisterNative));
+        OnPropertyChanged(nameof(CanOpenNativeSettings));
+        OnPropertyChanged(nameof(NativeBadgeText));
+    }
+
     private IPasskeyApi Passkeys => session.Services.GetRequiredService<IPasskeyApi>();
+    private INativePasskeyProviderService NativeProvider => session.Services.GetRequiredService<INativePasskeyProviderService>();
 
     public override Task OnActivatedAsync() => RefreshAsync();
 
@@ -54,6 +86,7 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
         try
         {
             IsAvailable = Passkeys.Available();
+            RefreshNativeStatus();
             var entries = await Passkeys.List();
             Entries.Clear();
             foreach (var entry in entries) Entries.Add(new PasskeyRow(entry, this));
@@ -64,6 +97,95 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
             Fail(ex);
         }
     }
+
+    private void RefreshNativeStatus()
+    {
+        ShowNativeProvider = NativeProvider.IsPlatformSupported;
+        if (!ShowNativeProvider) return;
+
+        var status = NativeProvider.GetStatus();
+        NativeState = status.State;
+        NativeSummary = status.Summary;
+        NativeDetail = status.Detail;
+    }
+
+    [RelayCommand]
+    private async Task RegisterNativeProviderAsync()
+    {
+        if (IsNativeBusy) return;
+        ClearError();
+        IsNativeBusy = true;
+        try
+        {
+            var items = await Passkeys.ListLocalSyncItems();
+            var result = await NativeProvider.RegisterAsync(items);
+            RefreshNativeStatus();
+            if (result.Success) shell.Shell.Toast(result.Message, ToastKind.Success);
+            else Error = result.Message;
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
+        finally
+        {
+            IsNativeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UnregisterNativeProviderAsync()
+    {
+        if (IsNativeBusy) return;
+        var confirmed = await dialogs.ConfirmAsync("取消系统注册",
+            "从 Windows 原生通行密钥提供程序列表中移除 Tama？不会删除保险库里的通行密钥。");
+        if (!confirmed) return;
+
+        ClearError();
+        IsNativeBusy = true;
+        try
+        {
+            var result = await NativeProvider.UnregisterAsync();
+            RefreshNativeStatus();
+            if (result.Success) shell.Shell.Toast(result.Message, ToastKind.Success);
+            else Error = result.Message;
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
+        finally
+        {
+            IsNativeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SyncNativeCredentialsAsync()
+    {
+        if (IsNativeBusy) return;
+        ClearError();
+        IsNativeBusy = true;
+        try
+        {
+            var items = await Passkeys.ListLocalSyncItems();
+            var result = await NativeProvider.SyncCredentialsAsync(items);
+            RefreshNativeStatus();
+            if (result.Success) shell.Shell.Toast(result.Message, ToastKind.Success);
+            else Error = result.Message;
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
+        finally
+        {
+            IsNativeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenNativeSettings() => NativeProvider.OpenSystemSettings();
 
     [RelayCommand]
     private async Task ImportJsonAsync()

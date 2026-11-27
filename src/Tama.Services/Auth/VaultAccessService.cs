@@ -544,6 +544,19 @@ public sealed class VaultAccessService : IVaultAccessApi
         if (!await _bio.AuthenticateAsync("解锁 Tama", "使用 Passkey / 系统身份解锁保险库"))
             return false;
 
+        return await UnlockWithVerifiedBiometricAsync();
+    }
+
+    /// <summary>
+    /// 在外部已完成 Windows Hello 验证（例如 Windows 原生通行密钥插件刚通过
+    /// <c>WebAuthNPluginPerformUserVerification</c>）后，直接解开已存设备凭据解锁保险库，
+    /// 避免向用户弹出第二次 Windows Hello 验证窗。
+    /// </summary>
+    public async Task<bool> UnlockWithVerifiedBiometricAsync()
+    {
+        var stored = _bio.GetEncryptedPassword();
+        if (string.IsNullOrEmpty(stored)) return false;
+
         if (stored.StartsWith(PasskeyPrefix, StringComparison.Ordinal))
         {
             var encrypted = stored[PasskeyPrefix.Length..];
@@ -584,6 +597,7 @@ public sealed class VaultAccessService : IVaultAccessApi
 
         // 旧版 biometric.dat 里缓存的是主密码。成功解锁一次后，
         // AuthSessionService 会自动改写成包装保险库密钥的 v2 凭据。
+        if (_auth.RequireMasterPasswordRecheck()) return false;
         var legacyPassword = _bio.DecryptPassword(stored);
         return !string.IsNullOrEmpty(legacyPassword) && await _auth.UnlockAsync(legacyPassword);
     }
