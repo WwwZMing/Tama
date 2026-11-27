@@ -1,3 +1,5 @@
+using Tama.Core.Interfaces;
+
 namespace Tama.Core.Contracts;
 
 /// <summary>
@@ -50,6 +52,11 @@ public interface IPasskeyApi
     /// 逐条容错。与 <see cref="ImportFromBitwardenJson"/> 共用同一套落库与加密逻辑。
     /// </summary>
     Task<PasskeyImportResult> ImportEntries(IEnumerable<PasskeyBackupEntry> entries);
+
+    /// <summary>
+    /// 列出本机全部可用通行密钥的系统元数据同步项（不含私钥），供 Windows 原生通行密钥选择器缓存。
+    /// </summary>
+    Task<List<PasskeySyncItem>> ListLocalSyncItems();
 }
 
 /// <summary>

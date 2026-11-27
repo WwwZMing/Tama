@@ -339,9 +339,31 @@ public partial class ShellViewModel : ObservableObject, IShell
         await NavigateAsync(AppPage.Vault);
         StartClockTimer();
         _autoLock.OnUnlocked();
+        _ = SyncNativePasskeysOnUnlockAsync();
         OnPropertyChanged(nameof(IsDarkTheme));
         OnPropertyChanged(nameof(ThemeToggleLabel));
         OnPropertyChanged(nameof(ThemeToggleIcon));
+    }
+
+    /// <summary>解锁后在后台把本机通行密钥元数据同步给 Windows 系统选择器（若已注册原生提供程序）。</summary>
+    private async Task SyncNativePasskeysOnUnlockAsync()
+    {
+        try
+        {
+            var native = _session.Services.GetRequiredService<INativePasskeyProviderService>();
+            if (!native.IsPlatformSupported) return;
+
+            var status = native.GetStatus();
+            if (status.State is not (NativePasskeyState.Enabled or NativePasskeyState.DisabledInSettings))
+                return;
+
+            var items = await _session.Services.GetRequiredService<IPasskeyApi>().ListLocalSyncItems();
+            await native.SyncCredentialsAsync(items);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Debug(ex, "Background native passkey sync on unlock skipped");
+        }
     }
 
     // === 导航 ===

@@ -2,6 +2,14 @@
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="Tama.Avalonia.Desktop" />
 
+  <!-- Sparse Package 身份绑定：当本机注册了 Tama.PasswordManager 稀疏包时，
+       直接双击 exe 启动也会自动附带 Package Identity（Windows 原生通行密钥插件必需）；
+       未注册稀疏包的机器会自动忽略此节点，无副作用。 -->
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="CN=TamaLocalDev"
+        packageName="Tama.PasswordManager"
+        applicationId="Tama.Desktop" />
+
   <!-- 高 DPI：Avalonia 自己处理缩放，这里只声明进程 DPI 感知，避免系统位图拉伸 -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>

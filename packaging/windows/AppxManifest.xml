@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 desktop6 rescap com">
+
+  <!-- Identity 的 Name / Publisher / Application.Id 必须与 apps/Tama.Avalonia.Desktop/app.manifest 中 <msix> 完全一致 -->
+  <Identity
+    Name="Tama.PasswordManager"
+    Publisher="CN=TamaLocalDev"
+    Version="1.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Tama</DisplayName>
+    <PublisherDisplayName>Tama</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <!-- Sparse Package：允许 exe 留在外部目录，不改变现有发布/安装形态 -->
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+    <!-- 关闭 MSIX 文件/注册表写入虚拟化：确保 Tama 始终直接读写 %LOCALAPPDATA%\Tama，卸载包也绝不删保险库 -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22635.4515" MaxVersionTested="10.0.28000.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="Tama.Desktop"
+      Executable="Tama.Avalonia.Desktop.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Tama"
+        Description="Tama Password &amp; Passkey Manager"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Windows 11 原生通行密钥插件 COM Server（CLSID 须与 WebAuthnPluginNative.TamaPluginClsid 一致） -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Tama.Avalonia.Desktop.exe" Arguments="-PluginActivated" DisplayName="Tama">
+              <com:Class Id="c8a7f5d2-4e1b-4c89-9a3f-2b6e8d1c4f0a" DisplayName="Tama Passkey Provider" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>
