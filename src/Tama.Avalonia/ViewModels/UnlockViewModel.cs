@@ -86,10 +86,10 @@ public partial class UnlockViewModel : ObservableObject
         : (IsSetup ? "创建保险库" : "解锁");
 
     /// <summary>
-    /// 桌面宿主上这就是 Windows Hello（<c>UserConsentVerifier</c>）：笔记本指纹、人脸、PIN 都算。
-    /// 平台不可用时按钮根本不显示（见 <see cref="BioAvailable"/>）。
+    /// 桌面宿主上是 Windows Hello（<c>UserConsentVerifier</c>），手机端是系统指纹/人脸/PIN。
+    /// 文案保持简短，避免在窄屏手机上折出孤字。
     /// </summary>
-    public string BioText => IsBioBusy ? "正在验证…" : "使用 Passkey / Windows Hello 解锁";
+    public string BioText => IsBioBusy ? "正在验证…" : "Passkey / 系统验证解锁";
 
     public UnlockViewModel(AppSession session) => _session = session;
 

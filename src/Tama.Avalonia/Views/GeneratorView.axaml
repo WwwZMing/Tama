@@ -18,13 +18,13 @@
             <Border Classes="card">
                 <StackPanel Spacing="16">
 
-                    <!-- 密码展示区（内联刷新与复制） -->
+                    <!-- 密码展示区（桌面内联刷新与复制，手机释放全宽避免折出孤字） -->
                     <Border Classes="inset" Padding="16,14">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="{Binding Password}" Classes="mono"
-                                       FontSize="20" FontWeight="SemiBold" LetterSpacing="0.5"
+                            <TextBlock Text="{Binding Password}" Classes="mono genpassword"
                                        TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                        IsVisible="{Binding !IsCompact}">
                                 <Button Classes="iconbtn" Command="{Binding GenerateCommand}"
                                         ToolTip.Tip="重新生成" AutomationProperties.Name="重新生成">
                                     <Path Classes="icon" Data="{x:Static root:Icons.Refresh}" Width="16" Height="16" />
@@ -54,7 +54,8 @@
                                      Classes.err="{Binding IsWeak}" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                    <!-- 桌面左对齐操作组 -->
+                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsCompact}">
                         <Button Classes="primary" Command="{Binding CopyCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="14" Height="14" />
@@ -68,6 +69,23 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+
+                    <!-- 手机等宽双操作按钮 -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="{Binding IsCompact}">
+                        <Button Classes="primary" HorizontalAlignment="Stretch" Command="{Binding CopyCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon" Data="{x:Static root:Icons.Copy}" Width="14" Height="14" />
+                                <TextBlock Text="复制密码" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1" Classes="secondary" HorizontalAlignment="Stretch"
+                                Command="{Binding GenerateCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                <TextBlock Text="重新生成" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -89,12 +107,23 @@
 
                     <StackPanel Spacing="10">
                         <TextBlock Text="字符集" Classes="h2" />
-                        <WrapPanel>
+                        <WrapPanel IsVisible="{Binding !IsCompact}">
                             <ToggleButton Classes="chip" Content="A-Z 大写" IsChecked="{Binding UseUpper}" Margin="0,0,8,8" />
                             <ToggleButton Classes="chip" Content="a-z 小写" IsChecked="{Binding UseLower}" Margin="0,0,8,8" />
                             <ToggleButton Classes="chip" Content="0-9 数字" IsChecked="{Binding UseNumbers}" Margin="0,0,8,8" />
                             <ToggleButton Classes="chip" Content="!@# 符号" IsChecked="{Binding UseSymbols}" Margin="0,0,8,8" />
                         </WrapPanel>
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
+                              IsVisible="{Binding IsCompact}">
+                            <ToggleButton Grid.Row="0" Grid.Column="0" Classes="chip" Content="A-Z 大写"
+                                          HorizontalAlignment="Stretch" IsChecked="{Binding UseUpper}" />
+                            <ToggleButton Grid.Row="0" Grid.Column="1" Classes="chip" Content="a-z 小写"
+                                          HorizontalAlignment="Stretch" IsChecked="{Binding UseLower}" />
+                            <ToggleButton Grid.Row="1" Grid.Column="0" Classes="chip" Content="0-9 数字"
+                                          HorizontalAlignment="Stretch" IsChecked="{Binding UseNumbers}" />
+                            <ToggleButton Grid.Row="1" Grid.Column="1" Classes="chip" Content="!@# 符号"
+                                          HorizontalAlignment="Stretch" IsChecked="{Binding UseSymbols}" />
+                        </Grid>
                         <TextBlock Text="至少保留一种字符集" Classes="muted" FontSize="12" />
                     </StackPanel>
 

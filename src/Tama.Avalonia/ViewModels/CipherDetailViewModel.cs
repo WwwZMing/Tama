@@ -45,17 +45,36 @@ public partial class CipherDetailViewModel : ObservableObject
             _isCompact = value;
             OnPropertyChanged();
             NotifyReadOnlyVisible();
+            OnPropertyChanged(nameof(ShowHeader));
             OnPropertyChanged(nameof(ShowCompactEditBar));
+            OnPropertyChanged(nameof(ShowCompactOverlayEditBar));
+            OnPropertyChanged(nameof(ShowCompactInlineEditBar));
         }
     }
 
     private bool _isCompact;
+    private bool _isInOverlay;
 
     /// <summary>
     /// 被托管在壳内浮层里（窄屏"新建条目"）。保存或取消时顺手把浮层关掉——
     /// 否则用户点完保存，抽屉还停在原地，看起来像没保存成功。
     /// </summary>
-    public bool IsInOverlay { get; set; }
+    public bool IsInOverlay
+    {
+        get => _isInOverlay;
+        set
+        {
+            if (_isInOverlay == value) return;
+            _isInOverlay = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowHeader));
+            OnPropertyChanged(nameof(ShowCompactOverlayEditBar));
+            OnPropertyChanged(nameof(ShowCompactInlineEditBar));
+        }
+    }
+
+    /// <summary>桌面右栏或手机新建浮层才需要头部；手机就地展开时行头已经显示过标题，不再占垂直空隙。</summary>
+    public bool ShowHeader => !IsCompact || IsInOverlay;
 
     /// <summary>浮层里的标题（桌面是右栏，不需要它）。</summary>
     public string OverlayTitle => Type switch
@@ -76,6 +95,8 @@ public partial class CipherDetailViewModel : ObservableObject
     {
         NotifyReadOnlyVisible();
         OnPropertyChanged(nameof(ShowCompactEditBar));
+        OnPropertyChanged(nameof(ShowCompactOverlayEditBar));
+        OnPropertyChanged(nameof(ShowCompactInlineEditBar));
     }
 
     /// <summary>只在浮层托管模式下关浮层；就地展开的编辑器不能把别人的浮层关掉。</summary>
@@ -208,6 +229,12 @@ public partial class CipherDetailViewModel : ObservableObject
     /// 手机上进入编辑后根本没有保存入口——用户实测"编辑完存不了"。
     /// </summary>
     public bool ShowCompactEditBar => IsCompact && IsEditing;
+
+    /// <summary>窄屏新建抽屉：保存/取消吸在抽屉底部，中间表单独立滚动。</summary>
+    public bool ShowCompactOverlayEditBar => IsCompact && IsEditing && IsInOverlay;
+
+    /// <summary>窄屏列表内就地编辑：保存/取消放在表单顶部，避免被底部浮动导航挡住。</summary>
+    public bool ShowCompactInlineEditBar => IsCompact && IsEditing && !IsInOverlay;
 
     [ObservableProperty] private string _password = "";
     [ObservableProperty] private string _totpSecret = "";

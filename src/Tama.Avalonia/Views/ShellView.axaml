@@ -8,7 +8,7 @@
              x:Class="Tama.Avalonia.Views.ShellView"
              x:DataType="vm:ShellViewModel">
 
-    <Grid Classes="shellroot" Classes.mobile="{Binding ShowMobileShell}"
+    <Grid Classes="shellroot" Classes.mobile="{Binding IsCompact}"
           Margin="{Binding KeyboardMargin}">
 
         <!-- 连续全窗环境光：铺在最底层（锁屏、侧栏、内容区共用同一块光影，消除侧栏右侧硬切缝） -->
@@ -81,20 +81,27 @@
 
         </Grid>
 
-        <!-- ==================== 窄屏（手机 / 窄窗口）：底部浮动胶囊 Tab ==================== -->
+        <!-- ==================== 窄屏（手机 / 窄窗口）：底部渐变遮罩 + 浮动胶囊 Tab ==================== -->
         <Grid IsVisible="{Binding ShowMobileShell}">
 
             <views:PageHost Margin="{Binding ShellTopMargin}" />
 
+            <!-- 底部渐隐遮罩：避免滚动卡片文字与浮动导航胶囊直接硬叠 -->
+            <Border Height="104"
+                    VerticalAlignment="Bottom"
+                    Background="{DynamicResource TamaBottomFadeBrush}"
+                    IsVisible="{Binding IsMobileTabBarVisible}"
+                    IsHitTestVisible="False" />
+
             <Border Classes="bottombar"
                     VerticalAlignment="Bottom"
                     MinHeight="64"
-                    MaxWidth="460"
-                    HorizontalAlignment="Center"
+                    MaxWidth="440"
+                    HorizontalAlignment="Stretch"
                     IsVisible="{Binding IsMobileTabBarVisible}"
                     Margin="{Binding BottomBarMargin}"
-                    Padding="6,7"
-                    CornerRadius="32">
+                    Padding="6,6"
+                    CornerRadius="26">
                 <ItemsControl ItemsSource="{Binding NavItems}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -104,8 +111,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:NavItem">
                             <Button Classes="tab" Classes.on="{Binding IsActive}" Command="{Binding GoCommand}">
-                                <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Classes="icon" Data="{Binding Icon}" Width="18" Height="18"
+                                <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Classes="icon" Data="{Binding Icon}" Width="19" Height="19"
                                           HorizontalAlignment="Center" />
                                     <TextBlock Text="{Binding ShortLabel}" FontSize="10.5"
                                                HorizontalAlignment="Center" />

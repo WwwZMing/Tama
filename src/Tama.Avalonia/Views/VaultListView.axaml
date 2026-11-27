@@ -20,10 +20,9 @@
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="保险库" Classes="h1" VerticalAlignment="Center" />
-                    <Border Classes="status" IsVisible="{Binding !IsCompact}" VerticalAlignment="Center"
-                            Margin="0,2,0,0">
-                        <TextBlock Text="{Binding Summary}"
-                                   IsVisible="{Binding Summary, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                    <Border Classes="status" VerticalAlignment="Center" Margin="0,2,0,0"
+                            IsVisible="{Binding Summary, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding Summary}" />
                     </Border>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -35,8 +34,7 @@
                             ToolTip.Tip="新建笔记" AutomationProperties.Name="新建笔记">
                         <Path Classes="icon" Data="{x:Static root:Icons.Note}" Width="16" Height="16" />
                     </Button>
-                    <Button Classes="primary" Command="{Binding NewLoginCommand}"
-                            Width="32" Height="32" MinHeight="32" Padding="0" CornerRadius="10"
+                    <Button Classes="primary iconbtn" Command="{Binding NewLoginCommand}"
                             ToolTip.Tip="新建登录" AutomationProperties.Name="新建登录">
                         <Path Classes="icon" Data="{x:Static root:Icons.Plus}" Width="16" Height="16" />
                     </Button>
@@ -114,78 +112,84 @@
                      Padding="{Binding IsCompact, Converter={StaticResource CompactListPadding}, FallbackValue='0,2,0,8'}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:CipherRow">
-                            <StackPanel>
-                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0" Background="Transparent"
-                                      PointerPressed="OnRowPointerPressed"
-                                      PointerReleased="OnRowPointerReleased">
+                            <Border Classes="vaultrowcard" Classes.expanded="{Binding IsExpanded}">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0" Background="Transparent"
+                                          PointerPressed="OnRowPointerPressed"
+                                          PointerReleased="OnRowPointerReleased">
 
-                                    <!-- 行首字母 / 类型徽标 -->
-                                    <Border Classes="itembadge" Margin="0,8,11,8">
-                                        <Panel>
-                                            <TextBlock Text="{Binding Monogram}" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TamaAccentBrush}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       IsVisible="{Binding ShowMonogram}" />
-                                            <Path Classes="icon" Data="{Binding Icon}" Width="16" Height="16"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  IsVisible="{Binding ShowTypeIcon}" />
-                                        </Panel>
-                                    </Border>
+                                        <!-- 行首字母 / 类型徽标 -->
+                                        <Border Classes="itembadge" Margin="0,9,11,9">
+                                            <Panel>
+                                                <TextBlock Text="{Binding Monogram}" FontSize="14" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TamaAccentBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           IsVisible="{Binding ShowMonogram}" />
+                                                <Path Classes="icon" Data="{Binding Icon}" Width="16" Height="16"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      IsVisible="{Binding ShowTypeIcon}" />
+                                            </Panel>
+                                        </Border>
 
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,9"
-                                                VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <StackPanel Orientation="Horizontal" Spacing="6"
-                                                    IsVisible="{Binding HasSecondaryLine}">
-                                            <TextBlock Text="{Binding Secondary}" Classes="muted" FontSize="12"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       IsVisible="{Binding HasSecondary}" />
-                                            <TextBlock Text="· 待同步" FontSize="11" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TamaWarnBrush}"
-                                                       IsVisible="{Binding IsPending}" />
+                                        <StackPanel Grid.Column="1" Spacing="2" Margin="0,9,8,9"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                                                  HorizontalAlignment="Left"
+                                                  IsVisible="{Binding HasSecondaryLine}">
+                                                <TextBlock Text="{Binding Secondary}" Classes="muted" FontSize="12"
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                           IsVisible="{Binding HasSecondary}" />
+                                                <TextBlock Grid.Column="1" Text="· 待同步" FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TamaWarnBrush}"
+                                                           IsVisible="{Binding IsPending}" />
+                                            </Grid>
                                         </StackPanel>
-                                    </StackPanel>
 
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
-                                                VerticalAlignment="Center">
-                                        <Button Classes="totp" IsVisible="{Binding HasTotp}"
-                                                ToolTip.Tip="点击复制验证码"
-                                                AutomationProperties.Name="复制验证码"
-                                                Command="{Binding $parent[ListBox].((vm:VaultViewModel)DataContext).CopyRowTotpCommand}"
-                                                CommandParameter="{Binding}">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <TextBlock Text="{Binding TotpCode}" Classes="mono"
-                                                           Classes.expiring="{Binding TotpExpiring}"
-                                                           FontSize="12.5" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center" />
-                                                <controls:TotpRing Width="14" Height="14"
-                                                                   Progress="{Binding TotpProgress}"
-                                                                   RingBrush="{DynamicResource TamaAccentBrush}"
-                                                                   TrackBrush="{DynamicResource TamaBorderBrush}" />
-                                            </StackPanel>
-                                        </Button>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
+                                                    VerticalAlignment="Center">
+                                            <Button Classes="totp" IsVisible="{Binding HasTotp}"
+                                                    ToolTip.Tip="点击复制验证码"
+                                                    AutomationProperties.Name="复制验证码"
+                                                    Command="{Binding $parent[ListBox].((vm:VaultViewModel)DataContext).CopyRowTotpCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="{Binding TotpCode}" Classes="mono"
+                                                               Classes.expiring="{Binding TotpExpiring}"
+                                                               FontSize="12.5" FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" />
+                                                    <controls:TotpRing Width="14" Height="14"
+                                                                       Progress="{Binding TotpProgress}"
+                                                                       RingBrush="{DynamicResource TamaAccentBrush}"
+                                                                       TrackBrush="{DynamicResource TamaBorderBrush}" />
+                                                </StackPanel>
+                                            </Button>
 
-                                        <Path Classes="icon" Data="{x:Static root:Icons.StarFilled}"
-                                              Width="13" Height="13"
-                                              Fill="{DynamicResource TamaWarnBrush}"
-                                              IsVisible="{Binding Favorite}" />
+                                            <Path Classes="icon" Data="{x:Static root:Icons.StarFilled}"
+                                                  Width="13" Height="13"
+                                                  Fill="{DynamicResource TamaWarnBrush}"
+                                                  IsVisible="{Binding Favorite}" />
 
-                                        <Button Classes="chevron" IsVisible="{Binding IsExpanded}"
-                                                Command="{Binding $parent[ListBox].((vm:VaultViewModel)DataContext).CloseDetailCommand}">
-                                            <Path Classes="icon" Data="{x:Static root:Icons.ChevronUp}"
-                                                  Width="14" Height="14" />
-                                        </Button>
-                                        <Path Classes="icon" Data="{x:Static root:Icons.Chevron}"
-                                              Width="12" Height="12" Opacity="0.35" Margin="2,0,0,0"
-                                              IsVisible="{Binding !IsExpanded}" />
-                                    </StackPanel>
-                                </Grid>
+                                            <Button Classes="chevron" IsVisible="{Binding IsExpanded}"
+                                                    Command="{Binding $parent[ListBox].((vm:VaultViewModel)DataContext).CloseDetailCommand}">
+                                                <Path Classes="icon" Data="{x:Static root:Icons.ChevronUp}"
+                                                      Width="14" Height="14" />
+                                            </Button>
+                                            <Path Classes="icon" Data="{x:Static root:Icons.Chevron}"
+                                                  Width="12" Height="12" Opacity="0.35" Margin="2,0,0,0"
+                                                  IsVisible="{Binding !IsExpanded}" />
+                                        </StackPanel>
+                                    </Grid>
 
-                                <!-- 手机就地展开详情 -->
-                                <ContentControl IsVisible="{Binding IsExpanded}" Content="{Binding Detail}"
-                                                Margin="10,0,10,8" />
-                            </StackPanel>
+                                    <Border Classes="separator" Margin="12,0,12,10" IsVisible="{Binding IsExpanded}" />
+
+                                    <!-- 手机就地展开详情 -->
+                                    <ContentControl IsVisible="{Binding IsExpanded}" Content="{Binding Detail}"
+                                                    Margin="12,0,12,12" />
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

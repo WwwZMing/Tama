@@ -20,11 +20,12 @@
         <Border Grid.Row="0"
                 IsVisible="{Binding ClockWarning, Converter={x:Static conv:ObjectConverters.IsNotNull}}"
                 Background="{DynamicResource TamaAccentSoftBrush}"
-                Padding="16,10" Margin="12,10,12,0" CornerRadius="10">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="{Binding ClockWarning}" VerticalAlignment="Center" FontSize="12" />
-                <Button Classes="ghost" Content="重新检测" Command="{Binding RecheckClockCommand}" FontSize="12" />
-            </StackPanel>
+                Padding="14,10" Margin="14,10,14,0" CornerRadius="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Text="{Binding ClockWarning}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Classes="ghost" Content="重新检测" Command="{Binding RecheckClockCommand}"
+                        FontSize="12" VerticalAlignment="Center" />
+            </Grid>
         </Border>
 
         <!-- 页面切换走 CrossFade（180ms）：
@@ -46,11 +47,11 @@
                 Classes.ok="{Binding IsToastSuccess}"
                 Classes.err="{Binding IsToastError}"
                 VerticalAlignment="Top" HorizontalAlignment="Center"
-                Margin="12,10"
+                Margin="16,12"
                 IsVisible="{Binding ToastMessage, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Path Classes="icon" Data="{Binding ToastIcon}" Width="15" Height="15" />
-                <TextBlock Text="{Binding ToastMessage}" TextWrapping="Wrap" MaxWidth="420"
+                <TextBlock Text="{Binding ToastMessage}" TextWrapping="Wrap" MaxWidth="340"
                            VerticalAlignment="Center" />
             </StackPanel>
         </Border>

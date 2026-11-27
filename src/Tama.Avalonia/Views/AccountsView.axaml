@@ -9,7 +9,8 @@
     <ScrollViewer>
         <StackPanel Classes="pagepane" Spacing="16">
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <!-- 桌面页头 -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
                 <StackPanel Spacing="3">
                     <TextBlock Text="账号" Classes="h1" />
                     <TextBlock Text="关联 Bitwarden 后可双向同步；本地库始终是唯一真相源" Classes="muted" />
@@ -22,6 +23,22 @@
                     </StackPanel>
                 </Button>
             </Grid>
+
+            <!-- 手机页头 -->
+            <StackPanel Spacing="4" IsVisible="{Binding IsCompact}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="账号" Classes="h1" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="primary" MinHeight="36" Padding="13,7"
+                            VerticalAlignment="Center"
+                            Command="{Binding ToggleLoginFormCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Path Classes="icon" Data="{x:Static root:Icons.Plus}" Width="13" Height="13" />
+                            <TextBlock Text="添加账号" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Text="关联 Bitwarden 后可双向同步；本地库始终是唯一真相源" Classes="muted" />
+            </StackPanel>
 
             <TextBlock Text="{Binding Error}" Classes="error"
                        IsVisible="{Binding Error, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
@@ -61,28 +78,59 @@
             <ItemsControl ItemsSource="{Binding Accounts}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:AccountRow">
-                        <Border Classes="card" Padding="18,16" Margin="0,0,0,10">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                                <Border Classes="itembadge accent" Width="40" Height="40" CornerRadius="12">
-                                    <Path Classes="icon accent" Data="{x:Static root:Icons.Cloud}" Width="19" Height="19" />
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Email}" FontSize="14.5" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding ServerText}" Classes="muted" />
-                                    <TextBlock Text="{Binding Status}" Classes="muted"
-                                               IsVisible="{Binding Status, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
-                                            VerticalAlignment="Center">
-                                    <Button Classes="secondary" Command="{Binding SyncCommand}">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
-                                            <TextBlock Text="立即同步" VerticalAlignment="Center" />
+                        <Border Classes="card" Padding="16,15" Margin="0,0,0,10">
+                            <Panel>
+                                <!-- 桌面单行 -->
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14"
+                                      IsVisible="{Binding !$parent[ItemsControl].((vm:AccountsViewModel)DataContext).IsCompact}">
+                                    <Border Classes="itembadge accent" Width="40" Height="40" CornerRadius="12">
+                                        <Path Classes="icon accent" Data="{x:Static root:Icons.Cloud}" Width="19" Height="19" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Email}" FontSize="14.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ServerText}" Classes="muted" />
+                                        <TextBlock Text="{Binding Status}" Classes="muted"
+                                                   IsVisible="{Binding Status, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
+                                                VerticalAlignment="Center">
+                                        <Button Classes="secondary" Command="{Binding SyncCommand}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                                <TextBlock Text="立即同步" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="danger" Content="删除" Command="{Binding DeleteCommand}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 手机上下分栏：邮箱与状态占满全宽，底部双按钮好点不挤压 -->
+                                <StackPanel Spacing="12"
+                                            IsVisible="{Binding $parent[ItemsControl].((vm:AccountsViewModel)DataContext).IsCompact}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Border Classes="itembadge accent" Width="38" Height="38" CornerRadius="11">
+                                            <Path Classes="icon accent" Data="{x:Static root:Icons.Cloud}" Width="18" Height="18" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Email}" FontSize="14.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding ServerText}" Classes="muted" />
+                                            <TextBlock Text="{Binding Status}" Classes="muted"
+                                                       IsVisible="{Binding Status, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                                         </StackPanel>
-                                    </Button>
-                                    <Button Classes="danger" Content="删除" Command="{Binding DeleteCommand}" />
+                                    </Grid>
+                                    <Border Classes="separator" Margin="0" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Button Classes="secondary" HorizontalAlignment="Stretch" Command="{Binding SyncCommand}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                                <TextBlock Text="立即同步" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="1" Classes="pillaction danger" Padding="14,7" Content="删除"
+                                                Command="{Binding DeleteCommand}" />
+                                    </Grid>
                                 </StackPanel>
-                            </Grid>
+                            </Panel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

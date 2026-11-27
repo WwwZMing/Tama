@@ -11,7 +11,7 @@
                   VerticalScrollBarVisibility="Auto"
                   HorizontalContentAlignment="Stretch"
                   VerticalContentAlignment="Center">
-        <Grid MaxWidth="420" Margin="20,16,20,24"
+        <Grid MaxWidth="420" Margin="16,20,16,24"
               HorizontalAlignment="Stretch" VerticalAlignment="Center">
 
             <!-- 普通登录与应急恢复互斥，避免两套流程同时争夺注意力。 -->

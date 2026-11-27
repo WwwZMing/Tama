@@ -9,7 +9,8 @@
     <ScrollViewer>
         <StackPanel Classes="pagepane" Spacing="16">
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <!-- 桌面页头 -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
                 <StackPanel Spacing="3">
                     <TextBlock Text="通行密钥" Classes="h1" />
                     <TextBlock Text="由网站发起创建，在这里管理本机与云端凭据" Classes="muted" />
@@ -23,13 +24,30 @@
                 </Button>
             </Grid>
 
+            <!-- 手机页头 -->
+            <StackPanel Spacing="4" IsVisible="{Binding IsCompact}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="通行密钥" Classes="h1" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="primary" MinHeight="36" Padding="13,7"
+                            VerticalAlignment="Center"
+                            Command="{Binding ImportJsonCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Path Classes="icon" Data="{x:Static root:Icons.Upload}" Width="13" Height="13" />
+                            <TextBlock Text="导入 JSON" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Text="由网站发起创建，在这里管理本机与云端凭据" Classes="muted" />
+            </StackPanel>
+
             <TextBlock Text="{Binding Error}" Classes="error"
                        IsVisible="{Binding Error, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
 
             <!-- 设备状态与说明卡片 -->
             <Border Classes="card">
                 <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <!-- 桌面单行三列 -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
                         <Border Classes="itembadge accent">
                             <Path Classes="icon accent" Data="{x:Static root:Icons.Key}" Width="17" Height="17" />
                         </Border>
@@ -46,9 +64,28 @@
                         </Border>
                     </Grid>
 
+                    <!-- 手机：标题与状态徽标同行，说明占满全宽不再挤成四行 -->
+                    <StackPanel Spacing="8" IsVisible="{Binding IsCompact}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Border Classes="itembadge accent" Width="34" Height="34" CornerRadius="10">
+                                <Path Classes="icon accent" Data="{x:Static root:Icons.Key}" Width="16" Height="16" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="通行密钥由网站发起创建" FontWeight="SemiBold" FontSize="14"
+                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="status ok" IsVisible="{Binding IsAvailable}">
+                                <TextBlock Text="设备支持" />
+                            </Border>
+                            <Border Grid.Column="2" Classes="status warn" IsVisible="{Binding !IsAvailable}">
+                                <TextBlock Text="平台不可用" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="在网站点「创建通行密钥」时由浏览器扩展拦截保存；也可以启用云端同步下来的凭据，或从 Bitwarden JSON 导入。"
+                                   Classes="muted" />
+                    </StackPanel>
+
                     <Border Classes="separator" Margin="0" />
 
-                    <WrapPanel>
+                    <WrapPanel IsVisible="{Binding !IsCompact}">
                         <Button Classes="secondary" Command="{Binding AdoptAllCommand}" Margin="0,0,8,4">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Path Classes="icon strong" Data="{x:Static root:Icons.Cloud}" Width="14" Height="14" />
@@ -62,6 +99,21 @@
                             </StackPanel>
                         </Button>
                     </WrapPanel>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsCompact}">
+                        <Button Classes="secondary" HorizontalAlignment="Stretch" Command="{Binding AdoptAllCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Cloud}" Width="14" Height="14" />
+                                <TextBlock Text="启用云端已同步凭据" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1" Classes="secondary" Command="{Binding RefreshCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                <TextBlock Text="刷新" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -82,37 +134,76 @@
                 <ItemsControl ItemsSource="{Binding Entries}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:PasskeyRow">
-                            <Border Padding="16,13"
+                            <Border Padding="15,13"
                                     BorderThickness="0,0,0,1"
                                     BorderBrush="{DynamicResource TamaSeparatorBrush}">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                    <Border Classes="itembadge accent">
-                                        <Path Classes="icon accent" Data="{x:Static root:Icons.Key}" Width="16" Height="16" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding RpId}" FontSize="14" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Detail}" Classes="muted" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                                                VerticalAlignment="Center">
-                                        <Border Classes="status ok" IsVisible="{Binding IsLocal}">
-                                            <TextBlock Text="{Binding SourceText}" />
+                                <Panel>
+                                    <!-- 桌面单行 -->
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12"
+                                          IsVisible="{Binding !$parent[ItemsControl].((vm:PasskeysViewModel)DataContext).IsCompact}">
+                                        <Border Classes="itembadge accent">
+                                            <Path Classes="icon accent" Data="{x:Static root:Icons.Key}" Width="16" Height="16" />
                                         </Border>
-                                        <Border Classes="status warn" IsVisible="{Binding IsCloudOnly}">
-                                            <TextBlock Text="{Binding SourceText}" />
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding RpId}" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Detail}" Classes="muted" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Border Classes="status ok" IsVisible="{Binding IsLocal}">
+                                                <TextBlock Text="{Binding SourceText}" />
+                                            </Border>
+                                            <Border Classes="status warn" IsVisible="{Binding IsCloudOnly}">
+                                                <TextBlock Text="{Binding SourceText}" />
+                                            </Border>
+                                            <Button Classes="primary" Content="启用" Command="{Binding AdoptCommand}"
+                                                    IsVisible="{Binding IsCloudOnly}" />
+                                            <Button Classes="danger" Command="{Binding DeleteCommand}"
+                                                    IsVisible="{Binding IsLocal}"
+                                                    ToolTip.Tip="删除本机凭据" AutomationProperties.Name="删除本机凭据">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="14" Height="14" />
+                                                    <TextBlock Text="删除" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- 手机双行：域名 + 状态徽标在上，详情 + 动作在下 -->
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11"
+                                          IsVisible="{Binding $parent[ItemsControl].((vm:PasskeysViewModel)DataContext).IsCompact}">
+                                        <Border Classes="itembadge accent" VerticalAlignment="Top" Margin="0,2,0,0">
+                                            <Path Classes="icon accent" Data="{x:Static root:Icons.Key}" Width="16" Height="16" />
                                         </Border>
-                                        <Button Classes="primary" Content="启用" Command="{Binding AdoptCommand}"
-                                                IsVisible="{Binding IsCloudOnly}" />
-                                        <Button Classes="danger" Command="{Binding DeleteCommand}"
-                                                IsVisible="{Binding IsLocal}"
-                                                ToolTip.Tip="删除本机凭据" AutomationProperties.Name="删除本机凭据">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="14" Height="14" />
-                                                <TextBlock Text="删除" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
+                                        <StackPanel Grid.Column="1" Spacing="6">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{Binding RpId}" FontSize="14" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <Border Grid.Column="1" Classes="status ok" IsVisible="{Binding IsLocal}">
+                                                    <TextBlock Text="{Binding SourceText}" />
+                                                </Border>
+                                                <Border Grid.Column="1" Classes="status warn" IsVisible="{Binding IsCloudOnly}">
+                                                    <TextBlock Text="{Binding SourceText}" />
+                                                </Border>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{Binding Detail}" Classes="muted" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Classes="primary" MinHeight="32" Padding="12,5"
+                                                        Content="启用" Command="{Binding AdoptCommand}"
+                                                        IsVisible="{Binding IsCloudOnly}" />
+                                                <Button Grid.Column="1" Classes="danger" MinHeight="32" Padding="8,4"
+                                                        Command="{Binding DeleteCommand}"
+                                                        IsVisible="{Binding IsLocal}"
+                                                        AutomationProperties.Name="删除本机凭据">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="13" Height="13" />
+                                                        <TextBlock Text="删除" FontSize="12.5" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </Panel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

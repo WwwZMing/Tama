@@ -40,7 +40,7 @@
         </Grid>
 
         <!-- ==================== 窄屏：单栏列表 + 就地展开 ==================== -->
-        <Grid Margin="10,2,10,6" IsVisible="{Binding IsCompact}">
+        <Grid Margin="8,4,8,0" IsVisible="{Binding IsCompact}">
             <views:VaultListView />
         </Grid>
     </Grid>

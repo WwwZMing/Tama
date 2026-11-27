@@ -130,8 +130,8 @@ public partial class ShellViewModel : ObservableObject, IShell
     /// </summary>
     public global::Avalonia.Thickness ShellTopMargin => new(0, SafeArea.Top, 0, 0);
 
-    /// <summary>手机底栏（浮动胶囊）的外边距：左右 10、底部 = 8 呼吸 + 手势条高度。</summary>
-    public global::Avalonia.Thickness BottomBarMargin => new(10, 0, 10, 8 + SafeArea.Bottom);
+    /// <summary>手机底栏（浮动胶囊）的外边距：左右 14、底部 = 10 呼吸 + 手势条高度。</summary>
+    public global::Avalonia.Thickness BottomBarMargin => new(14, 0, 14, 10 + SafeArea.Bottom);
 
     /// <summary>输入法弹出时，整个壳的底部让位给键盘；桌面平台恒为 0。</summary>
     public global::Avalonia.Thickness KeyboardMargin => new(0, 0, 0, KeyboardInset.Bottom);

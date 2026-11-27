@@ -165,8 +165,8 @@ public sealed class DialogService(ShellAccessor shellAccessor)
     /// 把任意视图放进壳内浮层（手机上的"新建条目"编辑器走这条）。
     /// 返回的 Task 在浮层被关闭时完成；关掉之后要做什么由调用方决定。
     /// </summary>
-    public Task ShowOverlayAsync(Control content, bool canDismiss = true)
-        => shellAccessor.Shell.ShowOverlayAsync(Card(content), canDismiss);
+    public Task ShowOverlayAsync(Control content, bool canDismiss = true, bool wrapScroll = true)
+        => shellAccessor.Shell.ShowOverlayAsync(Card(content, wrapScroll: wrapScroll), canDismiss);
 
     /// <summary>文件夹管理浮层（新建 / 就地改名 / 删除）。关掉后调用方自行刷新列表。</summary>
     public async Task ManageFoldersAsync(IFolderApi folders)
@@ -191,19 +191,45 @@ public sealed class DialogService(ShellAccessor shellAccessor)
     /// 手机上居中卡片有两个毛病：一是键盘一弹就被顶到看不见，二是居中留白把正文挤成窄条。
     /// 贴底的抽屉更符合单手操作，也能跟"下滑收回"的直觉对上。
     /// </summary>
-    private Control Card(Control content, double padding = 20)
+    private Control Card(Control content, double padding = 20, bool wrapScroll = true)
     {
         var compact = IsCompactProvider?.Invoke() == true;
+
+        Control body = wrapScroll
+            ? new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = compact ? 600 : 540,
+            }
+            : content;
+
+        if (!wrapScroll)
+            body.MaxHeight = compact ? 620 : 560;
+
+        Control child = body;
+        if (compact)
+        {
+            var container = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+            var handle = new Border { Classes = { "sheethandle" } };
+            Grid.SetRow(handle, 0);
+            Grid.SetRow(body, 1);
+            container.Children.Add(handle);
+            container.Children.Add(body);
+            child = container;
+        }
 
         return new Border
         {
             Classes = { "card", "dialog" },
-            Padding = new Thickness(padding),
-            CornerRadius = compact ? new CornerRadius(22, 22, 0, 0) : new CornerRadius(20),
+            Padding = compact
+                ? new Thickness(18, 10, 18, 18 + SafeArea.Bottom)
+                : new Thickness(padding),
+            BorderThickness = compact ? new Thickness(1, 1, 1, 0) : new Thickness(1),
+            CornerRadius = compact ? new CornerRadius(24, 24, 0, 0) : new CornerRadius(20),
             MaxWidth = compact ? double.PositiveInfinity : 520,
             MinWidth = compact ? 0 : 360,
             HorizontalAlignment = compact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
-            Child = new ScrollViewer { Content = content, MaxHeight = compact ? 580 : 540 },
+            Child = child,
         };
     }
 }

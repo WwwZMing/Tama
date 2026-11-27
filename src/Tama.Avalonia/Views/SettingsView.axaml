@@ -10,8 +10,8 @@
     <ScrollViewer>
         <StackPanel Classes="pagepane" Spacing="16">
 
-            <!-- 标题 + 立即锁定 -->
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <!-- 标题 + 立即锁定（桌面单行，手机副标题独占整行） -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
                 <StackPanel Spacing="3">
                     <TextBlock Text="设置" Classes="h1" />
                     <TextBlock Text="外观、解锁与恢复策略、数据备份与运行信息" Classes="muted" />
@@ -25,8 +25,23 @@
                 </Button>
             </Grid>
 
-            <!-- 顶部分段选项卡（桌面与手机共用，避免无止境滚动卡片墙） -->
-            <Border Classes="segtabs" HorizontalAlignment="Left">
+            <StackPanel Spacing="4" IsVisible="{Binding IsCompact}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="设置" Classes="h1" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="pillaction danger" MinHeight="34" Padding="11,6"
+                            VerticalAlignment="Center"
+                            Command="{Binding LockCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Path Classes="icon" Data="{x:Static root:Icons.Lock}" Width="13" Height="13" />
+                            <TextBlock Text="立即锁定" FontSize="12.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Text="外观、解锁与恢复策略、数据备份与运行信息" Classes="muted" />
+            </StackPanel>
+
+            <!-- 顶部分段选项卡（桌面左对齐紧凑条，手机撑满整宽按字长分配比例） -->
+            <Border Classes="segtabs" HorizontalAlignment="Left" IsVisible="{Binding !IsCompact}">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <Button Classes="segtab" Classes.on="{Binding IsGeneralTab}" Content="常规"
                             Command="{Binding SelectTabCommand}" CommandParameter="0" />
@@ -37,6 +52,23 @@
                     <Button Classes="segtab" Classes.on="{Binding IsAboutTab}" Content="关于"
                             Command="{Binding SelectTabCommand}" CommandParameter="3" />
                 </StackPanel>
+            </Border>
+
+            <Border Classes="segtabs" HorizontalAlignment="Stretch" IsVisible="{Binding IsCompact}">
+                <Grid ColumnDefinitions="0.82*,1.38*,1.08*,0.72*" ColumnSpacing="2">
+                    <Button Grid.Column="0" Classes="segtab" Classes.on="{Binding IsGeneralTab}" Content="常规"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding SelectTabCommand}" CommandParameter="0" />
+                    <Button Grid.Column="1" Classes="segtab" Classes.on="{Binding IsSecurityTab}" Content="登录与恢复"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding SelectTabCommand}" CommandParameter="1" />
+                    <Button Grid.Column="2" Classes="segtab" Classes.on="{Binding IsBackupTab}" Content="数据备份"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding SelectTabCommand}" CommandParameter="2" />
+                    <Button Grid.Column="3" Classes="segtab" Classes.on="{Binding IsAboutTab}" Content="关于"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding SelectTabCommand}" CommandParameter="3" />
+                </Grid>
             </Border>
 
             <TextBlock Text="{Binding Error}" Classes="error"
@@ -50,7 +82,7 @@
                             <TextBlock Text="外观" Classes="h2" />
                             <TextBlock Text="选择主题配色，切换后立即生效并记住偏好。" Classes="muted" />
                         </StackPanel>
-                        <Border Classes="segtabs" HorizontalAlignment="Left">
+                        <Border Classes="segtabs" HorizontalAlignment="Left" IsVisible="{Binding !IsCompact}">
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <Button Classes="segtab" Classes.on="{Binding IsSystemTheme}" Content="跟随系统"
                                         Command="{Binding UseSystemThemeCommand}" />
@@ -59,6 +91,19 @@
                                 <Button Classes="segtab" Classes.on="{Binding IsLightTheme}" Content="浅色"
                                         Command="{Binding UseLightThemeCommand}" />
                             </StackPanel>
+                        </Border>
+                        <Border Classes="segtabs" HorizontalAlignment="Stretch" IsVisible="{Binding IsCompact}">
+                            <UniformGrid Columns="3">
+                                <Button Classes="segtab" Classes.on="{Binding IsSystemTheme}" Content="跟随系统"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding UseSystemThemeCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsDarkTheme}" Content="深色"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding UseDarkThemeCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsLightTheme}" Content="浅色"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding UseLightThemeCommand}" />
+                            </UniformGrid>
                         </Border>
                     </StackPanel>
                 </Border>
@@ -76,6 +121,7 @@
                                            IsVisible="{Binding ClockSource, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
                             <Button Grid.Column="2" Classes="secondary" VerticalAlignment="Center"
+                                    IsVisible="{Binding !IsCompact}"
                                     Command="{Binding RecheckClockCommand}" IsEnabled="{Binding !IsBusy}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
@@ -84,7 +130,15 @@
                             </Button>
                         </Grid>
                         <TextBlock Text="验证码（TOTP）按网络时间计算；本机时钟偏差超过 30 秒时会自动校正。"
-                                   Classes="muted" Margin="46,0,0,0" />
+                                   Classes="muted settingsindent" />
+                        <Button Classes="secondary" HorizontalAlignment="Stretch"
+                                IsVisible="{Binding IsCompact}"
+                                Command="{Binding RecheckClockCommand}" IsEnabled="{Binding !IsBusy}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Classes="icon strong" Data="{x:Static root:Icons.Refresh}" Width="14" Height="14" />
+                                <TextBlock Text="重新检测时间" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -103,7 +157,7 @@
                                 <TextBlock Text="{Binding AutoLockSummary}" Classes="muted" />
                             </StackPanel>
                         </Grid>
-                        <Border Classes="segtabs" HorizontalAlignment="Left">
+                        <Border Classes="segtabs" HorizontalAlignment="Left" IsVisible="{Binding !IsCompact}">
                             <WrapPanel Orientation="Horizontal">
                                 <Button Classes="segtab" Classes.on="{Binding IsAutoLock1Min}" Content="1 分钟"
                                         Command="{Binding SetAutoLock1MinCommand}" Margin="1" />
@@ -116,6 +170,25 @@
                                 <Button Classes="segtab" Classes.on="{Binding IsAutoLockNever}" Content="从不"
                                         Command="{Binding SetAutoLockNeverCommand}" Margin="1" />
                             </WrapPanel>
+                        </Border>
+                        <Border Classes="segtabs" HorizontalAlignment="Stretch" IsVisible="{Binding IsCompact}">
+                            <UniformGrid Columns="5">
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock1Min}" Content="1 分"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SetAutoLock1MinCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock5Min}" Content="5 分"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SetAutoLock5MinCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock15Min}" Content="15 分"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SetAutoLock15MinCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLock30Min}" Content="30 分"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SetAutoLock30MinCommand}" />
+                                <Button Classes="segtab" Classes.on="{Binding IsAutoLockNever}" Content="从不"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SetAutoLockNeverCommand}" />
+                            </UniformGrid>
                         </Border>
                         <CheckBox Content="系统锁屏或休眠时立即锁定" IsChecked="{Binding LockOnSystemLock}" FontSize="12.5" />
                         <TextBlock Text="锁定时立即清零内存中的保险库根密钥并释放数据库连接池。" Classes="muted" />
@@ -152,7 +225,7 @@
                         </Border>
                     </Grid>
 
-                    <Border Classes="separator" Margin="46,0,0,0" />
+                    <Border Classes="separator settingsindent" />
 
                     <!-- Passkey -->
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -174,7 +247,7 @@
                         </Border>
                     </Grid>
 
-                    <StackPanel Spacing="10" Margin="46,0,0,0">
+                    <StackPanel Classes="settingsindent" Spacing="10">
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding BioAvailable}">
                             <Button Classes="secondary" Content="{Binding PasskeyActionText}"
                                     HorizontalAlignment="Stretch"
@@ -219,7 +292,7 @@
                                    IsVisible="{Binding BioError, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
-                    <Border Classes="separator" Margin="46,0,0,0" />
+                    <Border Classes="separator settingsindent" />
 
                     <!-- 恢复口令 -->
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -243,7 +316,7 @@
                         </Border>
                     </Grid>
 
-                    <StackPanel Spacing="10" Margin="46,0,0,0">
+                    <StackPanel Classes="settingsindent" Spacing="10">
                         <Button Classes="secondary" Content="{Binding RecoveryPassphraseActionText}"
                                 Command="{Binding BeginSetRecoveryPassphraseCommand}"
                                 IsEnabled="{Binding !IsRecoveryBusy}"
@@ -285,7 +358,7 @@
                                 HorizontalAlignment="Left" />
                     </StackPanel>
 
-                    <Border Classes="separator" Margin="46,0,0,0" />
+                    <Border Classes="separator settingsindent" />
 
                     <!-- 可信设备 -->
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -306,7 +379,7 @@
                         </Border>
                     </Grid>
 
-                    <StackPanel Spacing="10" Margin="46,0,0,0">
+                    <StackPanel Classes="settingsindent" Spacing="10">
                         <TextBlock Text="尚未配对设备" Classes="muted"
                                    IsVisible="{Binding !HasPairedDevices}" />
 
@@ -392,11 +465,11 @@
                                    IsVisible="{Binding TrustedDevicePairingMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
-                    <Border Classes="separator" Margin="46,0,0,0" />
+                    <Border Classes="separator settingsindent" />
 
                     <!-- 高级：离线份额文件 -->
-                    <Expander Header="高级：离线份额文件" IsExpanded="False"
-                              Margin="46,0,0,0" HorizontalAlignment="Stretch">
+                    <Expander Classes="settingsindent" Header="高级：离线份额文件" IsExpanded="False"
+                              HorizontalAlignment="Stretch">
                         <StackPanel Spacing="12" Margin="0,12,0,0">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                 <Border Classes="securityicon">
@@ -508,7 +581,7 @@
                                        Classes="muted" />
                         </StackPanel>
 
-                        <WrapPanel>
+                        <WrapPanel IsVisible="{Binding !IsCompact}">
                             <Button Classes="primary" Command="{Binding ExportTamaCommand}"
                                     IsEnabled="{Binding !IsBusy}" Margin="0,0,8,6">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -520,6 +593,20 @@
                                     Command="{Binding ExportBitwardenCommand}"
                                     IsEnabled="{Binding !IsBusy}" Margin="0,0,8,6" />
                         </WrapPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding IsCompact}">
+                            <Button Classes="primary" HorizontalAlignment="Stretch" Command="{Binding ExportTamaCommand}"
+                                    IsEnabled="{Binding !IsBusy}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Path Classes="icon" Data="{x:Static root:Icons.Download}" Width="14" Height="14" />
+                                    <TextBlock Text="Tama JSON" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Classes="secondary" Content="Bitwarden"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding ExportBitwardenCommand}"
+                                    IsEnabled="{Binding !IsBusy}" />
+                        </Grid>
 
                         <TextBlock Text="Bitwarden 格式可在官网「工具 → 导入数据」直接导入；单向导出，不含通行密钥。"
                                    Classes="muted" />
@@ -607,7 +694,7 @@
                 <!-- 迁移与数据路径 -->
                 <Border Classes="card">
                     <StackPanel Spacing="12">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !IsCompact}">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
                                 <TextBlock Text="从 KeePass 迁移" Classes="h2" />
                                 <TextBlock Text="导入 .kdbx 加密库文件，支持按分组预览后导入。" Classes="muted" />
@@ -616,11 +703,22 @@
                                     Command="{Binding ImportKdbxCommand}" IsEnabled="{Binding !IsBusy}" />
                         </Grid>
 
+                        <StackPanel Spacing="10" IsVisible="{Binding IsCompact}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="从 KeePass 迁移" Classes="h2" />
+                                <TextBlock Text="导入 .kdbx 加密库文件，支持按分组预览后导入。" Classes="muted" />
+                            </StackPanel>
+                            <Button Classes="secondary" Content="导入 .kdbx 文件" HorizontalAlignment="Stretch"
+                                    Command="{Binding ImportKdbxCommand}" IsEnabled="{Binding !IsBusy}" />
+                        </StackPanel>
+
                         <Border Classes="separator" Margin="0" />
 
-                        <StackPanel Spacing="4">
+                        <StackPanel Spacing="6">
                             <TextBlock Text="本地数据目录" Classes="label" />
-                            <TextBlock Text="{Binding DataDir}" Classes="mono" FontSize="12" TextWrapping="Wrap" />
+                            <Border Classes="inset" Padding="11,9">
+                                <TextBlock Text="{Binding DataDir}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+                            </Border>
                         </StackPanel>
                     </StackPanel>
                 </Border>

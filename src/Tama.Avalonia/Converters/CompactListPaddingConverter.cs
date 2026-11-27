@@ -9,8 +9,8 @@ namespace Tama.Avalonia.Converters;
 /// </summary>
 public sealed class CompactListPaddingConverter : IValueConverter
 {
-    /// <summary>底部浮动 Tab 条占位（64 高 + 上下 margin/padding ≈ 92）。</summary>
-    public double BottomInset { get; set; } = 92;
+    /// <summary>底部浮动 Tab 条占位（64 高 + 渐隐区 + 安全边距 ≈ 108）。</summary>
+    public double BottomInset { get; set; } = 108;
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         => new Thickness(0, 2, 0, value is true ? BottomInset : 8);

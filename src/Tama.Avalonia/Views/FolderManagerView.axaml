@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tama.Avalonia.ViewModels"
+             xmlns:root="using:Tama.Avalonia"
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.FolderManagerView"
              x:DataType="vm:FolderManagerViewModel"
@@ -10,7 +11,10 @@
 
         <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="管理文件夹" Classes="h2" FontSize="17" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="ghost" Content="关闭" Command="{Binding CloseCommand}" />
+            <Button Grid.Column="1" Classes="iconbtn" Command="{Binding CloseCommand}"
+                    ToolTip.Tip="关闭" AutomationProperties.Name="关闭">
+                <Path Classes="icon" Data="{x:Static root:Icons.Close}" Width="15" Height="15" />
+            </Button>
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

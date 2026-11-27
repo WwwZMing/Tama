@@ -18,6 +18,11 @@
                         <GradientStop Color="#127C3AED" Offset="0.34" />
                         <GradientStop Color="#000D0E14" Offset="0.72" />
                     </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TamaBottomFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#000D0E14" Offset="0" />
+                        <GradientStop Color="#D40D0E14" Offset="0.58" />
+                        <GradientStop Color="#FF0D0E14" Offset="1" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="TamaCardBrush" Color="#161822" />
                     <SolidColorBrush x:Key="TamaGroupedBrush" Color="#161822" />
                     <SolidColorBrush x:Key="TamaInsetBrush" Color="#1B1E2B" />
@@ -68,6 +73,11 @@
                         <GradientStop Color="#1F6366F1" Offset="0" />
                         <GradientStop Color="#0E8B5CF6" Offset="0.34" />
                         <GradientStop Color="#00F4F5FA" Offset="0.72" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TamaBottomFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#00F4F5FA" Offset="0" />
+                        <GradientStop Color="#D4F4F5FA" Offset="0.58" />
+                        <GradientStop Color="#FFF4F5FA" Offset="1" />
                     </LinearGradientBrush>
                     <SolidColorBrush x:Key="TamaCardBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TamaGroupedBrush" Color="#FFFFFF" />
@@ -349,6 +359,35 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="16,10,12,12" />
+    </Style>
+
+    <!-- 底部抽屉顶部抓手条（仅窄屏浮层使用） -->
+    <Style Selector="Border.sheethandle">
+        <Setter Property="Width" Value="38" />
+        <Setter Property="Height" Value="4" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Background" Value="{DynamicResource TamaScrollThumbBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+
+    <!-- 手机端保险库行容器：未展开透明轻盈，展开后抬升成一张完整卡片包裹行头与详情 -->
+    <Style Selector="Border.vaultrowcard">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.vaultrowcard.expanded">
+        <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+        <Setter Property="BoxShadow" Value="{DynamicResource TamaCardShadow}" />
     </Style>
 
     <Style Selector="Border.grouped">
@@ -949,15 +988,30 @@
     </Style>
 
     <Style Selector="Grid.mobile StackPanel.pagepane">
-        <Setter Property="Margin" Value="16,10,16,108" />
+        <Setter Property="Margin" Value="16,12,16,108" />
     </Style>
 
-    <!-- ==================== 窄屏触控适配 ==================== -->
+    <!-- ==================== 窄屏触控与视觉适配 ==================== -->
+
+    <Style Selector="Grid.mobile Border.card">
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="16,15" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.grouped">
+        <Setter Property="CornerRadius" Value="16" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.inset">
+        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="Padding" Value="13,12" />
+    </Style>
 
     <Style Selector="Grid.mobile Button">
-        <Setter Property="MinHeight" Value="34" />
-        <Setter Property="Padding" Value="12,5" />
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="13,7" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="11" />
         <Setter Property="RenderTransform" Value="none" />
         <Setter Property="Transitions">
             <Transitions>
@@ -971,31 +1025,108 @@
         <Setter Property="RenderTransform" Value="scale(0.97)" />
     </Style>
 
-    <Style Selector="Grid.mobile Button.chip">
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="Padding" Value="10,3" />
-        <Setter Property="CornerRadius" Value="13" />
-        <Setter Property="FontSize" Value="11.5" />
-    </Style>
-
-    <Style Selector="Grid.mobile Button.tab">
+    <!-- 显式按语义还原移动端的触控高度与内边距，避免被上面的 Grid.mobile Button 误压扁 -->
+    <Style Selector="Grid.mobile Button.primary">
         <Setter Property="MinHeight" Value="42" />
-        <Setter Property="Padding" Value="2,2" />
+        <Setter Property="Padding" Value="16,10" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="13.5" />
     </Style>
 
-    <Style Selector="Grid.mobile Button.ghost">
-        <Setter Property="Padding" Value="10,6" />
-    </Style>
-
-    <Style Selector="Grid.mobile TextBox.field">
-        <Setter Property="MinHeight" Value="36" />
-        <Setter Property="Padding" Value="11,7" />
+    <Style Selector="Grid.mobile Button.secondary">
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="CornerRadius" Value="11" />
         <Setter Property="FontSize" Value="13" />
     </Style>
 
+    <Style Selector="Grid.mobile Button.ghost">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.danger">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.iconbtn">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="11" />
+    </Style>
+
+    <Style Selector="Button.primary.iconbtn">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.primary.iconbtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentAltBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.primary.iconbtn">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Background" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.segtab">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="6,7" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.chip">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="11,4" />
+        <Setter Property="CornerRadius" Value="15" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="Grid.mobile ToggleButton.chip">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="Grid.mobile Button.tab">
+        <Setter Property="MinHeight" Value="50" />
+        <Setter Property="Padding" Value="2,5" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="FontSize" Value="10.5" />
+    </Style>
+
+    <Style Selector="Grid.mobile TextBox.field">
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="Padding" Value="13,9" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <Style Selector="Grid.mobile ComboBox.field">
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="Padding" Value="13,8" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
     <Style Selector="Grid.mobile ListBox.tama ListBoxItem">
-        <Setter Property="MinHeight" Value="46" />
-        <Setter Property="Margin" Value="0,0,0,2" />
+        <Setter Property="MinHeight" Value="54" />
+        <Setter Property="Margin" Value="0,0,0,3" />
     </Style>
 
     <Style Selector="Grid.mobile ListBox.tama ListBoxItem:pressed /template/ ContentPresenter">
@@ -1047,20 +1178,122 @@
         <Setter Property="FontSize" Value="11.5" />
     </Style>
 
+    <Style Selector="Grid.mobile Button.totp">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+
     <!-- 手机就地展开详情 -->
     <Style Selector="Border.panel.inline">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="Padding" Value="0,4,0,0" />
+        <Setter Property="Padding" Value="0" />
     </Style>
 
     <Style Selector="Border.card.inline">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="Padding" Value="0,6" />
+        <Setter Property="Padding" Value="0,4,0,0" />
         <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    </Style>
+
+    <!-- 手机详情页行内复制/显示按钮（轻柔药丸，比纯文字更易定位点击） -->
+    <Style Selector="Button.inlinecopy">
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.inlinecopy /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.inlinecopy:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaAccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.inlinecopy Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <!-- 手机详情底部操作栏（收藏 / 编辑 / 删除） -->
+    <Style Selector="Button.pillaction">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaMutedBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction.danger">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction.danger /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction.danger TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.pillaction.danger Path.icon">
+        <Setter Property="Fill" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <!-- 设置页子项缩进：桌面与左侧图标对齐（46px），手机收回为 0 释放完整卡片宽度 -->
+    <Style Selector="StackPanel.settingsindent">
+        <Setter Property="Margin" Value="46,0,0,0" />
+    </Style>
+
+    <Style Selector="Grid.mobile StackPanel.settingsindent">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <Style Selector="Border.separator.settingsindent">
+        <Setter Property="Margin" Value="46,0,0,0" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.separator.settingsindent">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <Style Selector="TextBlock.settingsindent">
+        <Setter Property="Margin" Value="46,0,0,0" />
+    </Style>
+
+    <Style Selector="Grid.mobile TextBlock.settingsindent">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <Style Selector="Expander.settingsindent">
+        <Setter Property="Margin" Value="46,0,0,0" />
+    </Style>
+
+    <Style Selector="Grid.mobile Expander.settingsindent">
+        <Setter Property="Margin" Value="0" />
     </Style>
 
     <Style Selector="StackPanel.actions.inline">
@@ -1177,8 +1410,8 @@
     </Style>
 
     <Style Selector="Grid.mobile Border.authcard">
-        <Setter Property="Padding" Value="20" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="20,24" />
+        <Setter Property="CornerRadius" Value="22" />
     </Style>
 
     <Style Selector="Button.authaction">
@@ -1191,8 +1424,9 @@
     </Style>
 
     <Style Selector="Grid.mobile Button.authaction">
-        <Setter Property="MinHeight" Value="52" />
-        <Setter Property="Padding" Value="11,8" />
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="CornerRadius" Value="14" />
     </Style>
 
     <Style Selector="Button.authaction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -1328,6 +1562,34 @@
     <Style Selector="Grid.mobile Border.securityheroicon">
         <Setter Property="Width" Value="38" />
         <Setter Property="Height" Value="38" />
+    </Style>
+
+    <Style Selector="TextBlock.genpassword">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="0.5" />
+    </Style>
+
+    <Style Selector="Grid.mobile TextBlock.genpassword">
+        <Setter Property="FontSize" Value="17.5" />
+        <Setter Property="LetterSpacing" Value="0.3" />
+    </Style>
+
+    <Style Selector="Border.metriccard">
+        <Setter Property="Padding" Value="16,14" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.metriccard">
+        <Setter Property="Padding" Value="12,11" />
+        <Setter Property="CornerRadius" Value="15" />
+    </Style>
+
+    <Style Selector="Grid.mobile TextBlock.metric">
+        <Setter Property="FontSize" Value="22" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.metriccard TextBlock.muted">
+        <Setter Property="FontSize" Value="11.5" />
     </Style>
 
 </Styles>

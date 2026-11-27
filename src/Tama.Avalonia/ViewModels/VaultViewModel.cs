@@ -589,8 +589,9 @@ public partial class VaultViewModel : PageViewModel
     {
         try
         {
-            // 表单类浮层：点遮罩不关（避免手滑丢掉刚填的内容），关闭靠抽屉右上角的 X
-            await _dialogs.ShowOverlayAsync(host, canDismiss: false);
+            // 表单类浮层：点遮罩不关（避免手滑丢掉刚填的内容），编辑器自带 ScrollViewer，
+            // 外层不再套第二层滚动，让抽屉头部与底部保存栏始终吸顶/吸底可见。
+            await _dialogs.ShowOverlayAsync(host, canDismiss: false, wrapScroll: false);
         }
         catch (Exception ex)
         {
