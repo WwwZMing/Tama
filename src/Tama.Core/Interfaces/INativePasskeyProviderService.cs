@@ -41,8 +41,14 @@ public sealed record PasskeySyncItem(
 /// </summary>
 public interface INativePasskeyProviderService
 {
-    /// <summary>是否应在界面上展示系统原生通行密钥管理卡片（Windows 桌面端为 true）。</summary>
+    /// <summary>是否应在界面上展示系统原生通行密钥管理卡片（Windows 11 / Android 14+ 为 true）。</summary>
     bool IsPlatformSupported { get; }
+
+    /// <summary>
+    /// 平台是否需要应用内手动注册/同步/取消注册（Windows 11 WebAuthn Plugin 需要；
+    /// Android 14+ 通过 Manifest 声明并由用户在系统设置直接启用，无需手动注册/同步）。
+    /// </summary>
+    bool SupportsManualRegistration => true;
 
     /// <summary>查询当前注册/启用状态及系统缓存中的凭据数。</summary>
     NativePasskeyStatus GetStatus();

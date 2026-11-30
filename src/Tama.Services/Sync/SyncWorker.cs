@@ -40,8 +40,12 @@ public class SyncWorker : BackgroundService
         return TimeSpan.FromMinutes(10);
     }
 
+    private static readonly TimeSpan ForegroundPollInterval = TimeSpan.FromSeconds(5);
+
     private readonly IServiceProvider _services;
+    private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private DateTime _lastPullUtc = DateTime.MinValue;
+    private volatile bool _isBackgrounded;
     private static readonly ILogger Log = Serilog.Log.ForContext<SyncWorker>();
 
     public SyncWorker(IServiceProvider services)
@@ -49,33 +53,86 @@ public class SyncWorker : BackgroundService
         _services = services;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>移动端进入/退出后台时调用：后台态停止 5 秒轮询，改由解锁/本地写库事件按需唤醒。</summary>
+    public void SetBackgroundState(bool isBackgrounded)
     {
-        Log.Information("SyncWorker started (push every 5s, full pull every {Minutes}min)", PullInterval.TotalMinutes);
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await TickAsync(stoppingToken);
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "SyncWorker tick failed");
-            }
-
-            await Task.Delay(5000, stoppingToken);
-        }
-
-        Log.Information("SyncWorker stopped");
+        var wasBackgrounded = _isBackgrounded;
+        _isBackgrounded = isBackgrounded;
+        if (wasBackgrounded && !isBackgrounded)
+            SignalWake();
     }
 
-    private async Task TickAsync(CancellationToken ct)
+    private void SignalWake()
     {
-        // 库未解锁（未 setup / 已 lock）时静默跳过：此时访问 vault DB 只会得到
-        // "Vault is locked. Unlock first."，不需要每 5 秒刷一次错误日志。
-        // 副作用正好是我们想要的：定时拉只在"应用正在用"的时候发生。
+        if (_wakeSignal.CurrentCount == 0)
+        {
+            try { _wakeSignal.Release(); }
+            catch (SemaphoreFullException) { /* 已有待处理唤醒信号 */ }
+        }
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
         var dbKeyService = _services.GetRequiredService<DatabaseKeyService>();
+        var dataChanges = _services.GetService<IVaultDataChangeNotifier>();
+
+        Action onUnlocked = SignalWake;
+        Action<VaultDataKind> onDataChanged = kind =>
+        {
+            if ((kind & VaultDataKind.Ciphers) != 0)
+                SignalWake();
+        };
+
+        dbKeyService.Unlocked += onUnlocked;
+        if (dataChanges is not null) dataChanges.Changed += onDataChanged;
+
+        Log.Information("SyncWorker started (foreground push 5s, background event-driven, full pull {Minutes}min)", PullInterval.TotalMinutes);
+
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                // 1) 库锁定：完全休眠等待解锁事件，0 轮询、0 CPU 唤醒
+                if (!dbKeyService.IsUnlocked)
+                {
+                    await _wakeSignal.WaitAsync(stoppingToken);
+                    continue;
+                }
+
+                try
+                {
+                    await TickAsync(dbKeyService, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "SyncWorker tick failed");
+                }
+
+                // 2) 退到后台：不每 5 秒空转，直接休眠直到切回前台或有新写入（不再做后台定时唤醒）
+                if (_isBackgrounded)
+                {
+                    await _wakeSignal.WaitAsync(stoppingToken);
+                    continue;
+                }
+
+                // 3) 前台活跃：每 5 秒检查离线队列（有写入事件时也能提前唤醒）
+                await _wakeSignal.WaitAsync(ForegroundPollInterval, stoppingToken);
+            }
+        }
+        finally
+        {
+            dbKeyService.Unlocked -= onUnlocked;
+            if (dataChanges is not null) dataChanges.Changed -= onDataChanged;
+            Log.Information("SyncWorker stopped");
+        }
+    }
+
+    private async Task TickAsync(DatabaseKeyService dbKeyService, CancellationToken ct)
+    {
         if (!dbKeyService.IsUnlocked) return;
 
         using var scope = _services.CreateScope();

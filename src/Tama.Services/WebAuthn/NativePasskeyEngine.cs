@@ -22,11 +22,13 @@ public sealed record NativeMakeCredentialRequest(
     IReadOnlyList<int> RequestedAlgorithms,
     IReadOnlyList<byte[]> ExcludeCredentialIds);
 
-/// <summary>原生平台插件 MakeCredential 产出（供 WebAuthNEncodeMakeCredentialResponse 编码）。</summary>
+/// <summary>原生平台插件 MakeCredential 产出（供 Windows CTAP2 或 Android Credential Manager 编码）。</summary>
 public sealed record NativeMakeCredentialResult(
     byte[] AuthenticatorData,
     byte[] CredentialId,
-    PasskeySyncItem SyncItem);
+    PasskeySyncItem SyncItem,
+    byte[]? PublicKeySpki = null,
+    int PublicKeyAlgorithm = NativePasskeyEngine.CoseAlgEs256);
 
 /// <summary>原生平台插件 GetAssertion 请求（已从 CTAP2 CBOR 解码）。</summary>
 public sealed record NativeGetAssertionRequest(
@@ -84,11 +86,16 @@ public sealed class NativePasskeyEngine
 
     private readonly TamaDbContext _dbVault;
     private readonly PasskeyService _passkey;
+    private readonly IVaultDataChangeNotifier? _dataChanges;
 
-    public NativePasskeyEngine(TamaDbContext dbVault, PasskeyService passkey)
+    public NativePasskeyEngine(
+        TamaDbContext dbVault,
+        PasskeyService passkey,
+        IVaultDataChangeNotifier? dataChanges = null)
     {
         _dbVault = dbVault;
         _passkey = passkey;
+        _dataChanges = dataChanges;
     }
 
     /// <summary>
@@ -299,28 +306,96 @@ public sealed class NativePasskeyEngine
             userName,
             string.IsNullOrWhiteSpace(req.UserDisplayName) ? userName : req.UserDisplayName);
 
-        return new NativeMakeCredentialResult(authData, credId, syncItem);
+        var publicKeyAlgorithm = PasskeyService.IsRsaKey(record) ? CoseAlgRs256 : CoseAlgEs256;
+        return new NativeMakeCredentialResult(authData, credId, syncItem, spki, publicKeyAlgorithm);
     }
 
-    /// <summary>在执行 Windows Hello 验证前先查出匹配的凭据（用于把用户名展示给系统验证窗，无匹配时立刻返回未找到）。</summary>
-    public async Task<PasskeyCredentialRecord?> FindAssertionCandidateAsync(NativeGetAssertionRequest req)
+    /// <summary>
+    /// 编码 WebAuthn `fmt: "none"` 的 CBOR attestationObject。
+    /// 必须严格遵守 CTAP2 / RFC 7049 Canonical CBOR 键序（短键在前，同长按字典序）：
+    /// `"fmt"`(3) &lt; `"attStmt"`(7) &lt; `"authData"`(8)。
+    /// Chromium 的 <c>cbor::Reader::Read</c> 强制校验该顺序，乱序会导致 Edge/Chrome 直接报 UnknownError。
+    /// </summary>
+    public static byte[] BuildNoneAttestationObject(byte[] authenticatorData)
+    {
+        var cbor = new CborWriter();
+        cbor.WriteMapStart(3);
+        cbor.WriteText("fmt"); cbor.WriteText("none");
+        cbor.WriteText("attStmt"); cbor.WriteMapStart(0);
+        cbor.WriteText("authData"); cbor.WriteBytes(authenticatorData);
+        return cbor.ToArray();
+    }
+
+    /// <summary>列出指定 rpId 下匹配 allowCredentials（若提供）的全部可用通行密钥（供 Android 系统选择器展示多账号）。</summary>
+    public async Task<List<PasskeyCredentialRecord>> ListAssertionCandidatesAsync(
+        string rpId,
+        IReadOnlyList<byte[]>? allowCredentialIds = null)
+    {
+        if (string.IsNullOrWhiteSpace(rpId))
+            return [];
+
+        List<PasskeyCredentialRecord> allForRp;
+        if (allowCredentialIds is { Count: > 0 })
+        {
+            var allowSet = allowCredentialIds
+                .Where(id => id.Length > 0)
+                .Select(PasskeyService.Base64Url)
+                .ToHashSet(StringComparer.Ordinal);
+            if (allowSet.Count > 0)
+            {
+                allForRp = await _dbVault.PasskeyCredentials.AsNoTracking()
+                    .OrderByDescending(p => p.CreatedAt)
+                    .ToListAsync();
+                return allForRp
+                    .Where(p => string.Equals(p.RpId, rpId, StringComparison.OrdinalIgnoreCase)
+                                && allowSet.Contains(p.CredentialId))
+                    .ToList();
+            }
+        }
+
+        allForRp = await _dbVault.PasskeyCredentials.AsNoTracking()
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync();
+        return allForRp
+            .Where(p => string.Equals(p.RpId, rpId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    /// <summary>在执行系统验证前先查出匹配的凭据（用于把用户名展示给系统验证窗，无匹配时立刻返回未找到）。</summary>
+    public Task<PasskeyCredentialRecord?> FindAssertionCandidateAsync(NativeGetAssertionRequest req)
+        => FindAssertionCandidateAsync(req, selectedCredentialId: null);
+
+    public async Task<PasskeyCredentialRecord?> FindAssertionCandidateAsync(
+        NativeGetAssertionRequest req,
+        string? selectedCredentialId)
     {
         if (string.IsNullOrWhiteSpace(req.RpId))
             return null;
 
+        List<string>? allowSet = null;
         if (req.AllowCredentialIds.Count > 0)
         {
-            var allowSet = req.AllowCredentialIds
+            allowSet = req.AllowCredentialIds
                 .Where(id => id.Length > 0)
                 .Select(PasskeyService.Base64Url)
                 .ToList();
-            if (allowSet.Count > 0)
-            {
-                return await _dbVault.PasskeyCredentials
-                    .Where(p => p.RpId == req.RpId && allowSet.Contains(p.CredentialId))
-                    .OrderByDescending(p => p.CreatedAt)
-                    .FirstOrDefaultAsync();
-            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedCredentialId))
+        {
+            if (allowSet is { Count: > 0 } && !allowSet.Contains(selectedCredentialId, StringComparer.Ordinal))
+                return null;
+
+            return await _dbVault.PasskeyCredentials
+                .FirstOrDefaultAsync(p => p.RpId == req.RpId && p.CredentialId == selectedCredentialId);
+        }
+
+        if (allowSet is { Count: > 0 })
+        {
+            return await _dbVault.PasskeyCredentials
+                .Where(p => p.RpId == req.RpId && allowSet.Contains(p.CredentialId))
+                .OrderByDescending(p => p.CreatedAt)
+                .FirstOrDefaultAsync();
         }
 
         return await _dbVault.PasskeyCredentials
@@ -332,12 +407,17 @@ public sealed class NativePasskeyEngine
     /// <summary>
     /// 处理原生 GetAssertion：定位凭据 → 更新计数器 → 签名 authenticatorData || clientDataHash。
     /// </summary>
-    public async Task<NativeGetAssertionResult> GetAssertionAsync(NativeGetAssertionRequest req)
+    public Task<NativeGetAssertionResult> GetAssertionAsync(NativeGetAssertionRequest req)
+        => GetAssertionAsync(req, selectedCredentialId: null);
+
+    public async Task<NativeGetAssertionResult> GetAssertionAsync(
+        NativeGetAssertionRequest req,
+        string? selectedCredentialId)
     {
         if (req.RpIdBytes.Length == 0 || string.IsNullOrWhiteSpace(req.RpId) || req.ClientDataHash.Length == 0)
             throw new NativePasskeyEngineException(NativePasskeyErrorCode.InvalidParameter, "rpId and clientDataHash required");
 
-        var record = await FindAssertionCandidateAsync(req);
+        var record = await FindAssertionCandidateAsync(req, selectedCredentialId);
         if (record is null)
             throw new NativePasskeyEngineException(NativePasskeyErrorCode.CredentialNotFound, $"No passkey found for {req.RpId}");
 
@@ -346,6 +426,7 @@ public sealed class NativePasskeyEngine
         {
             record.Counter++;
             await _dbVault.SaveChangesAsync();
+            _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         }
 
         var rpIdHash = SHA256.HashData(req.RpIdBytes);

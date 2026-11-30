@@ -46,21 +46,59 @@ public partial class FacetChip : ObservableObject
 /// <summary>列表行。</summary>
 public sealed partial class CipherRow : ObservableObject
 {
-    public CipherRow(CipherDto dto, string? folderName)
+    private long _lastTotpStep = long.MinValue;
+    private int _totpPeriod = 30;
+    private bool _totpInvalid;
+
+    public CipherRow(CipherDto dto, string? folderName, IRelayCommand? copyTotpCommand = null,
+        IRelayCommand? closeDetailCommand = null, bool isCompact = false)
     {
         Dto = dto;
         FolderName = folderName;
+        CopyTotpCommand = copyTotpCommand;
+        CloseDetailCommand = closeDetailCommand;
+        _isCompact = isCompact;
+
+        Name = string.IsNullOrWhiteSpace(dto.Name) ? "(未命名)" : dto.Name!;
+        HasTotp = !string.IsNullOrWhiteSpace(dto.Login?.Totp);
+        IsPending = !string.Equals(dto.SyncStatus, "synced", StringComparison.OrdinalIgnoreCase);
+
+        var trimmed = Name.Trim();
+        Monogram = string.IsNullOrEmpty(trimmed) ? "?" : char.ToUpperInvariant(trimmed[0]).ToString();
+
+        var username = dto.Login?.Username;
+        var hasUser = !string.IsNullOrWhiteSpace(username);
+        var hasFolder = !string.IsNullOrWhiteSpace(folderName);
+        Secondary = (hasUser, hasFolder) switch
+        {
+            (true, true) => $"{username} · {folderName}",
+            (true, false) => username!,
+            (false, true) => folderName!,
+            _ => "",
+        };
+        HasSecondary = Secondary.Length > 0;
+        HasSecondaryLine = HasSecondary || IsPending;
+        HasFolder = hasFolder;
+        Icon = dto.Type switch
+        {
+            2 => Icons.Note,
+            3 => Icons.Card,
+            4 => Icons.Identity,
+            _ => Icons.Globe,
+        };
     }
 
     public CipherDto Dto { get; }
     public string? FolderName { get; }
+    public IRelayCommand? CopyTotpCommand { get; }
+    public IRelayCommand? CloseDetailCommand { get; }
 
     public string Id => Dto.Id;
-    public string Name => string.IsNullOrWhiteSpace(Dto.Name) ? "(未命名)" : Dto.Name!;
+    public string Name { get; }
     public string? Username => Dto.Login?.Username;
     public bool Favorite => Dto.Favorite;
-    public bool HasTotp => !string.IsNullOrWhiteSpace(Dto.Login?.Totp);
-    public bool IsPending => !string.Equals(Dto.SyncStatus, "synced", StringComparison.OrdinalIgnoreCase);
+    public bool HasTotp { get; }
+    public bool IsPending { get; }
 
     /// <summary>已同步（行右侧绿色标签）。和 <see cref="IsPending"/> 互斥，XAML 里各用一个。</summary>
     /// <remarks>
@@ -75,29 +113,17 @@ public sealed partial class CipherRow : ObservableObject
     /// </summary>
     public bool ShowTypeIcon => Dto.Type != 1;
     public bool ShowMonogram => Dto.Type == 1;
-    public string Monogram
-    {
-        get
-        {
-            var trimmed = Name.Trim();
-            return string.IsNullOrEmpty(trimmed) ? "?" : char.ToUpperInvariant(trimmed[0]).ToString();
-        }
-    }
+    public string Monogram { get; }
 
     /// <summary>
-    /// 第二行：用户名 · 文件夹 · TOTP，能拼就拼成**一行灰字**。
-    /// 以前是三个独立小药丸 + 两个状态标签，一行里挂四五块彩色，列表像仪表盘。
+    /// 第二行：用户名 · 文件夹（构造时预拼接缓存，避免列表滚动回收时重复分配数组与字符串）。
     /// </summary>
-    public string Secondary => string.Join(" · ", new[]
-    {
-        Dto.Login?.Username,
-        FolderName,
-    }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    public string Secondary { get; }
 
-    public bool HasSecondary => Secondary.Length > 0;
+    public bool HasSecondary { get; }
 
     /// <summary>第二行整体是否要占位：有附属信息，或者有"待同步"要标。</summary>
-    public bool HasSecondaryLine => HasSecondary || IsPending;
+    public bool HasSecondaryLine { get; }
 
     /// <summary>
     /// 行尾直接显示当前验证码（有 TOTP 的条目才有）。列表里一眼能看到码，
@@ -111,15 +137,26 @@ public sealed partial class CipherRow : ObservableObject
     /// <summary>快过期（≤5 秒）：圆环换成警告色，提醒"别抄了，马上就变"。</summary>
     [ObservableProperty] private bool _totpExpiring;
 
-    /// <summary>由列表的秒级 ticker 调用：算码 + 更新圆环。周期外不重复算（HMAC 每秒重算是浪费）。</summary>
+    /// <summary>由列表的秒级 ticker 调用：同周期内仅更新倒计时进度，跨周期才重算 HMAC。</summary>
     public void UpdateTotp(Tama.Core.Contracts.IPasswordApi passwords, long unixNow)
     {
-        if (!HasTotp) return;
+        if (!HasTotp || _totpInvalid) return;
+
+        var step = _totpPeriod > 0 ? unixNow / _totpPeriod : unixNow / 30;
+        if (step == _lastTotpStep && _totpPeriod > 0)
+        {
+            var remaining = _totpPeriod - (int)(unixNow % _totpPeriod);
+            TotpProgress = (double)remaining / _totpPeriod;
+            TotpExpiring = remaining <= 5;
+            return;
+        }
 
         try
         {
             var result = passwords.Totp(Dto.Login!.Totp!, unixNow);
-            TotpProgress = result.Period > 0 ? (double)result.SecondsRemaining / result.Period : 0;
+            _totpPeriod = result.Period > 0 ? result.Period : 30;
+            _lastTotpStep = unixNow / _totpPeriod;
+            TotpProgress = (double)result.SecondsRemaining / _totpPeriod;
             TotpExpiring = result.SecondsRemaining <= 5;
 
             var formatted = result.Code.Length == 6 ? result.Code[..3] + " " + result.Code[3..] : result.Code;
@@ -127,12 +164,13 @@ public sealed partial class CipherRow : ObservableObject
         }
         catch
         {
-            // 密钥格式不对之类：不显示码，但不要把整个列表搞挂
+            // 密钥格式不对之类：标记无效，避免每秒重复抛异常
+            _totpInvalid = true;
             TotpProgress = 0;
         }
     }
 
-    public bool HasFolder => !string.IsNullOrWhiteSpace(FolderName);
+    public bool HasFolder { get; }
 
     public string TypeLabel => Dto.Type switch
     {
@@ -143,23 +181,17 @@ public sealed partial class CipherRow : ObservableObject
         _ => "其它",
     };
 
-    /// <summary>
-    /// 手机端：这一行是否就地展开（手风琴）。桌面不用——桌面是右侧详情面板。
-    /// </summary>
+    /// <summary>手机端：这一行是否就地展开（手风琴）。桌面不用——桌面是右侧详情面板。</summary>
     [ObservableProperty] private bool _isExpanded;
+
+    /// <summary>窄屏标记（控制行内 TOTP 药丸尺寸与悬停态）。</summary>
+    [ObservableProperty] private bool _isCompact;
 
     /// <summary>就地展开时挂在这里的详情 VM（收起时置空，避免整列表都持着一堆 VM）。</summary>
     [ObservableProperty] private CipherDetailViewModel? _detail;
 
-    /// <summary>行首的类型图标（手写 path，见 Icons）。登录用地球而不是钥匙，
-    /// 因为登录条目绝大多数是网站——钥匙会和侧栏的"通行密钥"撞车。</summary>
-    public Geometry Icon => Dto.Type switch
-    {
-        2 => Icons.Note,
-        3 => Icons.Card,
-        4 => Icons.Identity,
-        _ => Icons.Globe,
-    };
+    /// <summary>行首的类型图标（构造时缓存，避免滚动回收时反复读取）。</summary>
+    public Geometry Icon { get; }
 }
 
 /// <summary>
@@ -239,6 +271,7 @@ public partial class VaultViewModel : PageViewModel
         // 筛选芯片：手机不显示计数（见 FacetChip.Display）
         foreach (var chip in TypeChips) chip.IsCompact = value;
         foreach (var chip in FolderChips) chip.IsCompact = value;
+        foreach (var row in Rows) row.IsCompact = value;
     }
 
     /// <summary>当前就地展开的那一行（手机手风琴：同时只开一个）。</summary>
@@ -253,11 +286,22 @@ public partial class VaultViewModel : PageViewModel
     /// </summary>
     partial void OnSelectedRowChanged(CipherRow? value)
     {
-        if (_expandedRow is not null && !ReferenceEquals(_expandedRow, value))
-            CollapseRow(_expandedRow);
+        if (value is null)
+        {
+            if (_expandedRow is not null) CollapseRow(_expandedRow);
+            return;
+        }
 
-        if (value is null) return;
+        // 窄屏（手机）上 ListBox 会在手指刚按下（PointerPressed）时就触发 SelectedItem 变化：
+        // 若此时就地展开/收起，用户只是想滑动列表却会在按下去的瞬间发生 ±400dp 高度突变与“瞬移”！
+        // 因此窄屏下只由真正确认轻点（VaultRowHeader.RowTapped → ToggleRow）驱动展开/收起，按下不抢戏。
+        if (IsCompact) return;
 
+        LoadDetailFor(value);
+    }
+
+    private void LoadDetailFor(CipherRow value)
+    {
         // 只有"换了一条"才重建详情 VM；同一 id 复用（否则每点一次都重新解密一遍）
         if (Selected is null || Selected.CipherId != value.Id)
         {
@@ -265,14 +309,6 @@ public partial class VaultViewModel : PageViewModel
             Selected.IsCompact = IsCompact;
             _ = Selected.LoadAsync(value.Id);
         }
-
-        if (!IsCompact) return;
-
-        // ⚠️ 展开这段必须在"复用 VM"的短路之后单独写：早先写成
-        //    "同一 id 直接 return"，结果手机端点了行只是高亮、详情不出来（实测）。
-        value.Detail = Selected;
-        value.IsExpanded = true;
-        _expandedRow = value;
     }
 
     private void CollapseRow(CipherRow row)
@@ -283,10 +319,7 @@ public partial class VaultViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 整行点击：窄屏手风琴——点已展开的行就收起，点别的行就换过去。
-    ///
-    /// 为什么要单独有这个方法：展开是靠 ListBox 的 SelectedItem 驱动的，而"再点一次已经选中的行"
-    /// 不会触发选择变化 —— 于是表现为"能点开、点不回去"（用户实测）。桌面不受影响（右栏常驻）。
+    /// 整行轻点：窄屏手风琴——点已展开的行就收起，点别的行就换过去；桌面走右侧详情栏。
     /// </summary>
     public void ToggleRow(CipherRow row)
     {
@@ -302,6 +335,13 @@ public partial class VaultViewModel : PageViewModel
             return;
         }
 
+        if (_expandedRow is not null)
+            CollapseRow(_expandedRow);
+
+        LoadDetailFor(row);
+        row.Detail = Selected;
+        row.IsExpanded = true;
+        _expandedRow = row;
         SelectedRow = row;
     }
 
@@ -343,6 +383,7 @@ public partial class VaultViewModel : PageViewModel
     }
 
     private DispatcherTimer? _totpTimer;
+    private readonly List<CipherRow> _totpRows = new();
 
     /// <summary>
     /// 列表里的 TOTP 需要"每秒动一下"（码每 30 秒换、圆环每秒缩）。
@@ -351,7 +392,7 @@ public partial class VaultViewModel : PageViewModel
     private void StartTotpTicker()
     {
         if (_totpTimer is not null) return;
-        if (!Rows.Any(r => r.HasTotp)) return;
+        if (_totpRows.Count == 0) return;
 
         // ⚠ 写 DispatcherTimer 而不是 Avalonia.Threading.DispatcherTimer：
         //    在 Tama.Avalonia.* 命名空间里 Avalonia 会被解析成 Tama.Avalonia（CS0234）。
@@ -364,9 +405,11 @@ public partial class VaultViewModel : PageViewModel
 
     private void TickTotp()
     {
+        if (_totpRows.Count == 0) return;
         var passwords = _session.Services.GetRequiredService<Tama.Core.Contracts.IPasswordApi>();
         var now = Clock.UnixNow;
-        foreach (var row in Rows) row.UpdateTotp(passwords, now);
+        for (var i = 0; i < _totpRows.Count; i++)
+            _totpRows[i].UpdateTotp(passwords, now);
     }
 
     private Tama.Core.Contracts.IClockApi Clock => _session.Services.GetRequiredService<Tama.Core.Contracts.IClockApi>();
@@ -426,10 +469,13 @@ public partial class VaultViewModel : PageViewModel
         var folderNames = response.Folders.ToDictionary(f => f.Id, f => f.Name);
 
         Rows.Clear();
+        _totpRows.Clear();
         foreach (var cipher in response.Ciphers)
         {
             folderNames.TryGetValue(cipher.FolderId ?? "", out var folderName);
-            Rows.Add(new CipherRow(cipher, folderName));
+            var row = new CipherRow(cipher, folderName, CopyRowTotpCommand, CloseDetailCommand, IsCompact);
+            Rows.Add(row);
+            if (row.HasTotp) _totpRows.Add(row);
         }
 
         RebuildFacets(response.Facets);

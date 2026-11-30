@@ -43,8 +43,10 @@ public static class ServiceCollectionExtensions
         // 后台同步完成的通知面：发布方在 Services、订阅方在 UI，本身无状态，刻意 Singleton
         // （架构规则 7 的"服务是 Scoped"针对领域服务；这里是个事件汇总点）
         services.AddSingleton<IVaultSyncNotifier, VaultSyncNotifier>();
+        services.AddSingleton<IVaultDataChangeNotifier, VaultDataChangeNotifier>();
         // 全量拉取的进程级闸门：解锁同步 / 账号页手动同步 / 定时轮询可能落在不同 scope，必须共用一把
         services.AddSingleton<VaultSyncGate>();
+        services.AddSingleton<SyncWorker>();
 
         // === 领域服务（具体类型；部分服务之间互相注入）===
         services.AddScoped<BitwardenAccountService>();

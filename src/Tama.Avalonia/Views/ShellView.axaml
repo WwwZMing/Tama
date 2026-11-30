@@ -11,17 +11,20 @@
     <Grid Classes="shellroot" Classes.mobile="{Binding IsCompact}"
           Margin="{Binding KeyboardMargin}">
 
-        <!-- 连续全窗环境光：铺在最底层（锁屏、侧栏、内容区共用同一块光影，消除侧栏右侧硬切缝） -->
+        <!-- 连续全窗环境光：桌面与锁屏铺在最底层；手机端已解锁列表滚动时隐藏以减少全屏渐变合成开销 -->
         <Border Background="{DynamicResource TamaDesktopAmbientBrush}"
+                IsVisible="{Binding ShowAmbientGlow}"
                 IsHitTestVisible="False" />
 
-        <!-- ==================== 桌面：悬浮侧栏 + 全宽内容 ==================== -->
-        <Grid IsVisible="{Binding ShowDesktopShell}">
+        <!-- ==================== 已解锁主壳：桌面与移动共享唯一 PageHost ==================== -->
+        <Grid IsVisible="{Binding IsUnlocked}">
 
-            <views:PageHost Margin="234,0,0,0" />
+            <views:PageHost Margin="{Binding PageHostMargin}" />
 
+            <!-- 桌面：悬浮侧栏 -->
             <Border Classes="sidebar" Width="216" Margin="10,10,0,10"
-                    HorizontalAlignment="Left" VerticalAlignment="Stretch">
+                    HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                    IsVisible="{Binding ShowDesktopShell}">
                 <DockPanel Margin="10,14">
 
                     <StackPanel DockPanel.Dock="Top" Spacing="18">
@@ -79,21 +82,9 @@
                 </DockPanel>
             </Border>
 
-        </Grid>
-
-        <!-- ==================== 窄屏（手机 / 窄窗口）：底部渐变遮罩 + 浮动胶囊 Tab ==================== -->
-        <Grid IsVisible="{Binding ShowMobileShell}">
-
-            <views:PageHost Margin="{Binding ShellTopMargin}" />
-
-            <!-- 底部渐隐遮罩：避免滚动卡片文字与浮动导航胶囊直接硬叠 -->
-            <Border Height="104"
-                    VerticalAlignment="Bottom"
-                    Background="{DynamicResource TamaBottomFadeBrush}"
-                    IsVisible="{Binding IsMobileTabBarVisible}"
-                    IsHitTestVisible="False" />
-
-            <Border Classes="bottombar"
+            <!-- 窄屏（手机 / 窄窗口）：实时 GPU 光学透镜悬浮胶囊 Tab（移除黑幕遮罩，让滚过的彩色列表透入玻璃折射） -->
+            <Panel IsVisible="{Binding ShowMobileShell}">
+                <controls:LiquidGlassPanel
                     VerticalAlignment="Bottom"
                     MinHeight="64"
                     MaxWidth="440"
@@ -101,27 +92,32 @@
                     IsVisible="{Binding IsMobileTabBarVisible}"
                     Margin="{Binding BottomBarMargin}"
                     Padding="6,6"
-                    CornerRadius="26">
-                <ItemsControl ItemsSource="{Binding NavItems}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="6" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:NavItem">
-                            <Button Classes="tab" Classes.on="{Binding IsActive}" Command="{Binding GoCommand}">
-                                <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Classes="icon" Data="{Binding Icon}" Width="19" Height="19"
-                                          HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding ShortLabel}" FontSize="10.5"
-                                               HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
+                    GlassRadius="26"
+                    BlurRadius="1.5"
+                    RefractionStrength="34"
+                    RimWidth="20">
+                    <ItemsControl ItemsSource="{Binding NavItems}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="6" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NavItem">
+                                <Button Classes="tab" Classes.on="{Binding IsActive}" Command="{Binding GoCommand}">
+                                    <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Path Classes="icon" Data="{Binding Icon}" Width="19" Height="19"
+                                              HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding ShortLabel}" FontSize="10.5"
+                                                   HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </controls:LiquidGlassPanel>
+            </Panel>
+
         </Grid>
 
         <!-- === 未解锁：门禁页 === -->

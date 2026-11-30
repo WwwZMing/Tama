@@ -54,6 +54,14 @@ public sealed class TotpRing : Control
         set => SetValue(StrokeThicknessProperty, value);
     }
 
+    private Pen? _trackPen;
+    private IBrush? _lastTrackBrush;
+    private double _lastTrackThickness;
+
+    private Pen? _ringPen;
+    private IBrush? _lastRingBrush;
+    private double _lastRingThickness;
+
     public override void Render(DrawingContext context)
     {
         var size = Math.Min(Bounds.Width, Bounds.Height);
@@ -64,15 +72,29 @@ public sealed class TotpRing : Control
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
 
         if (TrackBrush is { } track)
-            context.DrawEllipse(null, new Pen(track, thickness), center, radius, radius);
+        {
+            if (_trackPen is null || !ReferenceEquals(_lastTrackBrush, track) || Math.Abs(_lastTrackThickness - thickness) > 0.01)
+            {
+                _trackPen = new Pen(track, thickness);
+                _lastTrackBrush = track;
+                _lastTrackThickness = thickness;
+            }
+            context.DrawEllipse(null, _trackPen, center, radius, radius);
+        }
 
         var progress = Math.Clamp(Progress, 0, 1);
         if (progress <= 0 || RingBrush is not { } ring) return;
 
-        var pen = new Pen(ring, thickness, lineCap: PenLineCap.Round);
+        if (_ringPen is null || !ReferenceEquals(_lastRingBrush, ring) || Math.Abs(_lastRingThickness - thickness) > 0.01)
+        {
+            _ringPen = new Pen(ring, thickness, lineCap: PenLineCap.Round);
+            _lastRingBrush = ring;
+            _lastRingThickness = thickness;
+        }
+
         if (progress >= 0.999)
         {
-            context.DrawEllipse(null, pen, center, radius, radius);
+            context.DrawEllipse(null, _ringPen, center, radius, radius);
             return;
         }
 
@@ -87,7 +109,7 @@ public sealed class TotpRing : Control
                 progress > 0.5, SweepDirection.Clockwise);
         }
 
-        context.DrawGeometry(null, pen, geometry);
+        context.DrawGeometry(null, _ringPen, geometry);
     }
 
     private static Point PointOn(Point center, double radius, double angle)

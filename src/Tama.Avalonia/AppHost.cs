@@ -79,8 +79,8 @@ public static class AppHost
 #else
         builder.Services.AddTamaDataStores();
 #endif
-        // 离线写入队列唯一的消费者。两个 UI 宿主都必须注册（漏了 = 离线改的东西永远推不上去）
-        builder.Services.AddHostedService<SyncWorker>();
+        // 离线写入队列唯一的消费者（复用已注册单例，方便移动端退后台切换零轮询休眠态）
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncWorker>());
 
         configurePlatform?.Invoke(builder.Services);
         builder.Services.AddAvaloniaUi();

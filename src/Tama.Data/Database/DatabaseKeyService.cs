@@ -27,6 +27,9 @@ public sealed class DatabaseKeyService : IDisposable
     /// <summary>密钥是否已解锁（主密码/生物识别/恢复流程已载入根密钥）</summary>
     public bool IsUnlocked => Volatile.Read(ref _slot) is not null;
 
+    /// <summary>根密钥载入（解锁）后触发，用于唤醒休眠中的后台任务（避免锁定时轮询耗电）。</summary>
+    public event Action? Unlocked;
+
     /// <summary>当前常驻密钥是否受操作系统内存加密保护（Windows 为 CryptProtectMemory）。</summary>
     public bool IsOsMemoryProtectionActive
     {
@@ -61,6 +64,16 @@ public sealed class DatabaseKeyService : IDisposable
             Volatile.Write(ref _slot, replacement);
         }
         previous?.Dispose();
+
+        var handlers = Unlocked;
+        if (handlers is not null)
+        {
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try { handler(); }
+                catch { /* 订阅方异常不能破坏解锁流程 */ }
+            }
+        }
     }
 
     /// <summary>

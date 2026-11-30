@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="using:Tama.Avalonia.Behaviors">
 
     <!--
       Tama 视觉系统：统一色彩阶梯、双主题阴影、去噪控件样式与响应式触控规则。
@@ -167,6 +168,10 @@
     <Style Selector="ScrollBar:vertical /template/ Rectangle#TrackRect">
         <Setter Property="Fill" Value="Transparent" />
         <Setter Property="Stroke" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Grid.mobile ScrollViewer">
+        <Setter Property="behaviors:SmoothTouchScroll.IsEnabled" Value="True" />
     </Style>
 
     <Style Selector="Grid.mobile ScrollBar:vertical">
@@ -383,11 +388,11 @@
 
     <Style Selector="Grid.mobile Border.vaultrowcard.expanded">
         <Setter Property="Background" Value="{DynamicResource TamaCardBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource TamaHairlineBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="18" />
         <Setter Property="Margin" Value="0,4,0,8" />
-        <Setter Property="BoxShadow" Value="{DynamicResource TamaCardShadow}" />
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
 
     <Style Selector="Border.grouped">
@@ -996,10 +1001,20 @@
     <Style Selector="Grid.mobile Border.card">
         <Setter Property="CornerRadius" Value="18" />
         <Setter Property="Padding" Value="16,15" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaBorderBrush}" />
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
 
     <Style Selector="Grid.mobile Border.grouped">
         <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TamaBorderBrush}" />
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    </Style>
+
+    <!-- 手机浮动底栏：去掉 28dp(91px 物理像素) 大半径高斯模糊阴影，靠 1px 亮边 + 底部渐隐遮罩维持悬浮层次，
+         避免列表 120Hz 滚动穿过底栏时每帧重绘大面积高斯模糊 -->
+    <Style Selector="Grid.mobile Border.bottombar">
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
     </Style>
 
     <Style Selector="Grid.mobile Border.inset">
@@ -1013,11 +1028,7 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="CornerRadius" Value="11" />
         <Setter Property="RenderTransform" Value="none" />
-        <Setter Property="Transitions">
-            <Transitions>
-                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" />
-            </Transitions>
-        </Setter>
+        <Setter Property="Transitions" Value="{x:Null}" />
     </Style>
 
     <Style Selector="Grid.mobile Button:pressed">
@@ -1129,11 +1140,38 @@
         <Setter Property="Margin" Value="0,0,0,3" />
     </Style>
 
+    <!-- 触屏没有悬停态：禁用 :pointerover 背景切换，避免手指滑过每行都触发伪类重绘 -->
+    <Style Selector="Grid.mobile ListBox.tama ListBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
     <Style Selector="Grid.mobile ListBox.tama ListBoxItem:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
     </Style>
 
     <!-- ==================== 列表内嵌 TOTP / 行内小动作 ==================== -->
+
+    <Style Selector="Border.totppill">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="Border.totppill:pointerover">
+        <Setter Property="Background" Value="{DynamicResource TamaAccentSoftBrush}" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.totppill">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+
+    <Style Selector="Grid.mobile Border.totppill:pointerover">
+        <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />
+    </Style>
 
     <Style Selector="Button.totp">
         <Setter Property="Background" Value="{DynamicResource TamaFieldBrush}" />

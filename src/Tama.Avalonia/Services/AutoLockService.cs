@@ -16,6 +16,7 @@ public sealed class AutoLockService : IDisposable
     private DispatcherTimer? _timer;
     private Action<string>? _lockCallback;
     private bool _unlocked;
+    private bool _backgrounded;
     private long _lastPointerTickMs;
 
     /// <summary>由壳在构造时绑定“执行锁定并给出原因提示”的回调。</summary>
@@ -74,18 +75,32 @@ public sealed class AutoLockService : IDisposable
         InvokeLock(reason);
     }
 
-    /// <summary>从后台切回前景或窗口重新激活时立刻复核一次，不必等下一次 5 秒轮询。</summary>
+    /// <summary>应用退到后台：停掉 5 秒 UI 轮询定时器省电；保留最近活动时间戳，回前台时立刻复核。</summary>
+    public void OnBackgrounded()
+    {
+        _backgrounded = true;
+        StopTimer();
+    }
+
+    /// <summary>从后台切回前景或窗口重新激活时立刻复核一次，未超时则恢复前台定时检查。</summary>
     public void EvaluateNow()
     {
+        _backgrounded = false;
         if (!_unlocked) return;
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TAMA_UI_SNAPSHOT"))) return;
 
         if (_tracker.IsExpired(UiPrefs.AutoLockMinutes))
+        {
             InvokeLock("长时间未操作，已自动锁定");
+            return;
+        }
+
+        EnsureTimerRunning();
     }
 
     private void EnsureTimerRunning()
     {
+        if (_backgrounded) return;
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TAMA_UI_SNAPSHOT"))) return;
 
         void StartOnUi()

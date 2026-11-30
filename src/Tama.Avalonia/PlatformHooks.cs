@@ -25,8 +25,11 @@ public static class PlatformHooks
     /// <summary>由共享层在启动时登记：收到移动端/平台级锁屏广播时触发自动锁定。</summary>
     public static Action<string>? SystemLockRequested { get; set; }
 
-    /// <summary>由共享层在启动时登记：应用从后台切回前景时立即复核无操作超时。</summary>
+    /// <summary>由共享层在启动时登记：应用从后台切回前景时立即复核无操作超时并恢复前台轮询。</summary>
     public static Action? AppResumed { get; set; }
+
+    /// <summary>由共享层在启动时登记：应用退入后台时暂停前台定时器与 5 秒同步轮询（零后台唤醒低功耗）。</summary>
+    public static Action? AppBackgrounded { get; set; }
 
     /// <summary>
     /// 平台级敏感剪贴板写入（Windows：附带排除剪贴板历史 Win+V 与云同步的格式标记）。
@@ -82,6 +85,18 @@ public static class PlatformHooks
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "App resume auto-lock evaluation failed");
+        }
+    }
+
+    public static void NotifyAppBackgrounded()
+    {
+        try
+        {
+            AppBackgrounded?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "App background low-power hook failed");
         }
     }
 }

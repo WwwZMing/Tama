@@ -26,6 +26,7 @@ public sealed class NativePasskeyTests : IDisposable
     private readonly DatabaseKeyService _keyService;
     private readonly PasskeyService _passkeyService;
     private readonly NativePasskeyEngine _engine;
+    private readonly VaultDataChangeNotifier _dataChanges;
 
     public NativePasskeyTests()
     {
@@ -43,8 +44,9 @@ public sealed class NativePasskeyTests : IDisposable
         _keyService = new DatabaseKeyService();
         _keyService.SetKey(RandomNumberGenerator.GetBytes(32));
 
-        _passkeyService = new PasskeyService(_authDb, _vaultDb, _keyService, new DummyPasskeyPlatform());
-        _engine = new NativePasskeyEngine(_vaultDb, _passkeyService);
+        _dataChanges = new VaultDataChangeNotifier();
+        _passkeyService = new PasskeyService(_authDb, _vaultDb, _keyService, new DummyPasskeyPlatform(), dataChanges: _dataChanges);
+        _engine = new NativePasskeyEngine(_vaultDb, _passkeyService, _dataChanges);
     }
 
     [Fact]
@@ -217,6 +219,167 @@ public sealed class NativePasskeyTests : IDisposable
         Assert.Equal("example.com", item.RpId);
         Assert.Equal("Example", item.RpName);
         Assert.Equal("me@example.com", item.UserName);
+    }
+
+    [Fact]
+    public async Task WebAuthnCredentialJsonEngine_CreateAndGet_NativeAppRoundTripVerifiesSignature()
+    {
+        var challenge = PasskeyService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        var userId = PasskeyService.Base64Url(Encoding.UTF8.GetBytes("android-user-1"));
+        var createJson = $$"""
+        {
+          "rp": { "id": "passkeys.example", "name": "Passkeys Example" },
+          "user": { "id": "{{userId}}", "name": "alice@passkeys.example", "displayName": "Alice" },
+          "challenge": "{{challenge}}",
+          "pubKeyCredParams": [
+            { "type": "public-key", "alg": -7 },
+            { "type": "public-key", "alg": -257 }
+          ]
+        }
+        """;
+
+        var fakeCert = Encoding.UTF8.GetBytes("sample-apk-signing-cert");
+        var origin = WebAuthnCredentialJsonEngine.FormatAndroidApkOrigin(fakeCert);
+        Assert.StartsWith("android:apk-key-hash:", origin, StringComparison.Ordinal);
+
+        var registrationJson = await WebAuthnCredentialJsonEngine.CreateCredentialJsonAsync(
+            _engine,
+            createJson,
+            origin,
+            androidPackageName: "com.example.client",
+            providedClientDataHash: null);
+
+        using var regDoc = System.Text.Json.JsonDocument.Parse(registrationJson);
+        var regRoot = regDoc.RootElement;
+        var credId = regRoot.GetProperty("id").GetString()!;
+        Assert.Equal(credId, regRoot.GetProperty("rawId").GetString());
+        Assert.Equal("public-key", regRoot.GetProperty("type").GetString());
+        Assert.Equal("platform", regRoot.GetProperty("authenticatorAttachment").GetString());
+        Assert.DoesNotContain('=', credId);
+
+        var regResp = regRoot.GetProperty("response");
+        Assert.Equal(-7, regResp.GetProperty("publicKeyAlgorithm").GetInt32());
+        var attestationBytes = PasskeyService.DecodeBase64Url(regResp.GetProperty("attestationObject").GetString()!);
+        // CTAP2 / Chromium Canonical CBOR 键序：长度优先 → "fmt"(3) < "attStmt"(7) < "authData"(8)
+        // A3 63 "fmt" 64 "none" 67 "attStmt" A0 68 "authData" ...
+        var expectedAttestationPrefix = Convert.FromHexString("A363666D74646E6F6E656761747453746D74A0686175746844617461");
+        Assert.Equal(expectedAttestationPrefix, attestationBytes[..expectedAttestationPrefix.Length]);
+        var spki = PasskeyService.DecodeBase64Url(regResp.GetProperty("publicKey").GetString()!);
+        var regClientDataBytes = PasskeyService.DecodeBase64Url(regResp.GetProperty("clientDataJSON").GetString()!);
+        using (var cdDoc = System.Text.Json.JsonDocument.Parse(regClientDataBytes))
+        {
+            Assert.Equal("webauthn.create", cdDoc.RootElement.GetProperty("type").GetString());
+            Assert.Equal(challenge, cdDoc.RootElement.GetProperty("challenge").GetString());
+            Assert.Equal(origin, cdDoc.RootElement.GetProperty("origin").GetString());
+            Assert.Equal("com.example.client", cdDoc.RootElement.GetProperty("androidPackageName").GetString());
+        }
+
+        // 再建同站第二个账号，验证 selectedCredentialId 精确命中指定凭据
+        var userId2 = PasskeyService.Base64Url(Encoding.UTF8.GetBytes("android-user-2"));
+        var createJson2 = createJson.Replace(userId, userId2).Replace("alice@passkeys.example", "bob@passkeys.example");
+        var registrationJson2 = await WebAuthnCredentialJsonEngine.CreateCredentialJsonAsync(
+            _engine, createJson2, origin, androidPackageName: "com.example.client", providedClientDataHash: null);
+        using var regDoc2 = System.Text.Json.JsonDocument.Parse(registrationJson2);
+        var credId2 = regDoc2.RootElement.GetProperty("id").GetString()!;
+        Assert.NotEqual(credId, credId2);
+
+        var candidates = await _engine.ListAssertionCandidatesAsync("passkeys.example");
+        Assert.Equal(2, candidates.Count);
+
+        var getChallenge = PasskeyService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        var getJson = $$"""
+        {
+          "rpId": "passkeys.example",
+          "challenge": "{{getChallenge}}"
+        }
+        """;
+
+        var assertionJson = await WebAuthnCredentialJsonEngine.GetAssertionJsonAsync(
+            _engine,
+            getJson,
+            origin,
+            androidPackageName: "com.example.client",
+            providedClientDataHash: null,
+            selectedCredentialId: credId);
+
+        using var assertDoc = System.Text.Json.JsonDocument.Parse(assertionJson);
+        var assertRoot = assertDoc.RootElement;
+        Assert.Equal(credId, assertRoot.GetProperty("id").GetString());
+        var assertResp = assertRoot.GetProperty("response");
+        var assertClientData = PasskeyService.DecodeBase64Url(assertResp.GetProperty("clientDataJSON").GetString()!);
+        var authData = PasskeyService.DecodeBase64Url(assertResp.GetProperty("authenticatorData").GetString()!);
+        var signature = PasskeyService.DecodeBase64Url(assertResp.GetProperty("signature").GetString()!);
+        var returnedUserHandle = PasskeyService.DecodeBase64Url(assertResp.GetProperty("userHandle").GetString()!);
+        Assert.Equal("android-user-1", Encoding.UTF8.GetString(returnedUserHandle));
+
+        using var verifyEcdsa = ECDsa.Create();
+        verifyEcdsa.ImportSubjectPublicKeyInfo(spki, out _);
+        var signedPayload = authData.Concat(SHA256.HashData(assertClientData)).ToArray();
+        Assert.True(verifyEcdsa.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+    }
+
+    [Fact]
+    public async Task WebAuthnCredentialJsonEngine_BrowserProvidedClientDataHash_SignsExactProvidedHash()
+    {
+        var challenge = PasskeyService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        var userId = PasskeyService.Base64Url(Encoding.UTF8.GetBytes("browser-user"));
+        var createJson = $$"""
+        {
+          "rp": { "id": "github.com", "name": "GitHub" },
+          "user": { "id": "{{userId}}", "name": "octocat", "displayName": "Octocat" },
+          "challenge": "{{challenge}}",
+          "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }]
+        }
+        """;
+
+        var createHash = SHA256.HashData("{\"type\":\"webauthn.create\",\"origin\":\"https://github.com\"}"u8);
+        var regJson = await WebAuthnCredentialJsonEngine.CreateCredentialJsonAsync(
+            _engine, createJson, "https://github.com", androidPackageName: null, providedClientDataHash: createHash);
+        using var regDoc = System.Text.Json.JsonDocument.Parse(regJson);
+        var spki = PasskeyService.DecodeBase64Url(regDoc.RootElement.GetProperty("response").GetProperty("publicKey").GetString()!);
+
+        var browserClientDataHash = SHA256.HashData("{\"type\":\"webauthn.get\",\"challenge\":\"browser-exact\",\"origin\":\"https://github.com\"}"u8);
+        // Phase 1（BeginGetPublicKeyCredentialOption）在 Chromium 中可能不带 challenge
+        var beginParsed = WebAuthnCredentialJsonEngine.ParseBeginGetOptions("""{ "rpId": "github.com", "allowCredentials": [] }""");
+        Assert.Equal("github.com", beginParsed.RpId);
+        Assert.Empty(beginParsed.AllowCredentialIds);
+
+        // Phase 2 当浏览器已提供 clientDataHash 时，即便 requestJson 不含 challenge 也应顺利签名，且 clientDataJSON 为标准占位符
+        var getJson = """{ "rpId": "github.com" }""";
+        var assertJson = await WebAuthnCredentialJsonEngine.GetAssertionJsonAsync(
+            _engine, getJson, "https://github.com", androidPackageName: null, providedClientDataHash: browserClientDataHash);
+
+        using var assertDoc = System.Text.Json.JsonDocument.Parse(assertJson);
+        var resp = assertDoc.RootElement.GetProperty("response");
+        Assert.Equal(WebAuthnCredentialJsonEngine.PlaceholderClientDataJsonB64Url, resp.GetProperty("clientDataJSON").GetString());
+        var authData = PasskeyService.DecodeBase64Url(resp.GetProperty("authenticatorData").GetString()!);
+        var signature = PasskeyService.DecodeBase64Url(resp.GetProperty("signature").GetString()!);
+
+        using var verifyEcdsa = ECDsa.Create();
+        verifyEcdsa.ImportSubjectPublicKeyInfo(spki, out _);
+        Assert.True(verifyEcdsa.VerifyData(
+            authData.Concat(browserClientDataHash).ToArray(),
+            signature,
+            HashAlgorithmName.SHA256,
+            DSASignatureFormat.Rfc3279DerSequence));
+    }
+
+    [Fact]
+    public async Task DataChangeNotifier_FiresPasskeysChangedOnCreateAndDelete()
+    {
+        var events = new List<VaultDataKind>();
+        _dataChanges.Changed += kind => events.Add(kind);
+
+        var created = await _engine.MakeCredentialAsync(new NativeMakeCredentialRequest(
+            Encoding.UTF8.GetBytes("notify.example"), "notify.example", "Notify",
+            Encoding.UTF8.GetBytes("u1"), "alice", "Alice",
+            SHA256.HashData("c"u8), [-7], []));
+
+        Assert.Single(events, VaultDataKind.Passkeys);
+
+        await _passkeyService.Delete(PasskeyService.Base64Url(created.CredentialId));
+        Assert.Equal(2, events.Count);
+        Assert.All(events, k => Assert.Equal(VaultDataKind.Passkeys, k));
     }
 
     public void Dispose()

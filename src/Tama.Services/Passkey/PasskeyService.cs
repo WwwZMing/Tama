@@ -39,6 +39,7 @@ public class PasskeyService : IPasskeyApi
     private readonly DatabaseKeyService _dbKeyService;
     private readonly IPasskeyPlatformService _platform;
     private readonly INativePasskeyProviderService? _nativeProvider;
+    private readonly IVaultDataChangeNotifier? _dataChanges;
     private static readonly ILogger Log = Serilog.Log.ForContext<PasskeyService>();
 
     /// <summary>导入结果里最多带回几条逐条原因（够定位问题即可，别把整个文件摊到界面上）。</summary>
@@ -49,13 +50,15 @@ public class PasskeyService : IPasskeyApi
         TamaDbContext dbVault,
         DatabaseKeyService dbKeyService,
         IPasskeyPlatformService platform,
-        INativePasskeyProviderService? nativeProvider = null)
+        INativePasskeyProviderService? nativeProvider = null,
+        IVaultDataChangeNotifier? dataChanges = null)
     {
         _db = db;
         _dbVault = dbVault;
         _dbKeyService = dbKeyService;
         _platform = platform;
         _nativeProvider = nativeProvider;
+        _dataChanges = dataChanges;
     }
 
     /// <summary>设备是否支持 Passkey：Windows 查 Windows Hello，Android 反射检测 Credential Manager</summary>
@@ -76,6 +79,7 @@ public class PasskeyService : IPasskeyApi
         _dbVault.PasskeyCredentials.Remove(record);
         await _dbVault.SaveChangesAsync();
         Log.Information("Deleted passkey {CredentialId} ({RpId})", record.CredentialId, record.RpId);
+        _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         await TrySyncNativeCacheAsync();
     }
 
@@ -422,6 +426,7 @@ public class PasskeyService : IPasskeyApi
         if (imported > 0)
         {
             await _dbVault.SaveChangesAsync();
+            _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
             await TrySyncNativeCacheAsync();
         }
 
@@ -707,6 +712,7 @@ public class PasskeyService : IPasskeyApi
             {
                 existing.UserHandle = userHandle;
                 await _dbVault.SaveChangesAsync();
+                _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
                 Log.Information("Updated userHandle for {RpId} user {User}", rpId, userName);
             }
             return existing;
@@ -752,6 +758,7 @@ public class PasskeyService : IPasskeyApi
         _dbVault.PasskeyCredentials.Add(record);
         await _dbVault.SaveChangesAsync();
         Log.Information("Created soft passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
+        _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         await TrySyncNativeCacheAsync();
         return record;
     }
@@ -808,6 +815,7 @@ public class PasskeyService : IPasskeyApi
         };
         _dbVault.PasskeyCredentials.Add(record);
         await _dbVault.SaveChangesAsync();
+        _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         Log.Information("Created native passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
         return record;
     }

@@ -29,6 +29,8 @@ public partial class ShellViewModel : ObservableObject, IShell
     private readonly Dictionary<AppPage, PageViewModel> _pages = new();
 
     private IVaultSyncNotifier? _notifier;
+    private IVaultDataChangeNotifier? _dataChanges;
+    private int _pendingDataRefresh;
     private IClockApi? _clock;
     private DispatcherTimer? _clockTimer;
     private CancellationTokenSource? _toastCts;
@@ -69,6 +71,17 @@ public partial class ShellViewModel : ObservableObject, IShell
     /// <summary>移动壳（顶栏 + 底部 Tab）。</summary>
     public bool ShowMobileShell => IsUnlocked && IsCompact;
 
+    /// <summary>
+    /// 全窗环境光仅在桌面端或未解锁门禁页显示：手机端列表高频滚动时铺在最底层的全屏渐变
+    /// 会增加每帧 Skia 像素合成开销，且在窄屏内容区几乎不可见。
+    /// </summary>
+    public bool ShowAmbientGlow => !IsCompact || !IsUnlocked;
+
+    /// <summary>唯一 PageHost 的外边距：桌面让出左侧栏 234px，手机仅让出顶部安全区。</summary>
+    public global::Avalonia.Thickness PageHostMargin => IsCompact
+        ? new(0, SafeArea.Top, 0, 0)
+        : new(234, 0, 0, 0);
+
     /// <summary>窄屏顶栏显示的当前页名（直接取导航项的完整标签，避免再抄一份标题表）。</summary>
     public string CurrentTitle => NavItems.FirstOrDefault(n => n.Page == CurrentPageKey)?.Label ?? "Tama";
 
@@ -97,12 +110,15 @@ public partial class ShellViewModel : ObservableObject, IShell
 
         OnPropertyChanged(nameof(ShowDesktopShell));
         OnPropertyChanged(nameof(ShowMobileShell));
+        OnPropertyChanged(nameof(ShowAmbientGlow));
+        OnPropertyChanged(nameof(PageHostMargin));
     }
 
     partial void OnIsUnlockedChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowDesktopShell));
         OnPropertyChanged(nameof(ShowMobileShell));
+        OnPropertyChanged(nameof(ShowAmbientGlow));
     }
 
     /// <summary>设置页会显示它：用户至少要能自己确认"跑的是哪个 GC"。</summary>
@@ -179,6 +195,7 @@ public partial class ShellViewModel : ObservableObject, IShell
     private void OnSafeAreaChanged()
     {
         OnPropertyChanged(nameof(ShellTopMargin));
+        OnPropertyChanged(nameof(PageHostMargin));
         OnPropertyChanged(nameof(BottomBarMargin));
     }
 
@@ -332,6 +349,9 @@ public partial class ShellViewModel : ObservableObject, IShell
 
         _notifier = _session.Services.GetRequiredService<IVaultSyncNotifier>();
         _notifier.Completed += OnVaultSyncCompleted;
+
+        _dataChanges = _session.Services.GetRequiredService<IVaultDataChangeNotifier>();
+        _dataChanges.Changed += OnVaultDataChanged;
 
         _clock = _session.Services.GetRequiredService<IClockApi>();
         _clock.Synced += OnClockSynced;
@@ -567,6 +587,53 @@ public partial class ShellViewModel : ObservableObject, IShell
             else if (result.Total > 0) Toast($"已从云端同步：新增 {result.Imported} · 更新 {result.Updated} · 删除 {result.Removed}");
 
             if (CurrentPage is VaultViewModel vault) _ = vault.RefreshAsync();
+            else if (CurrentPage is PasskeysViewModel passkeys) _ = passkeys.RefreshAsync();
+        });
+    }
+
+    /// <summary>
+    /// 本地数据库发生写入（含 Android Credential Manager、Windows 原生 Passkey、自动填充、浏览器扩展等）时，
+    /// 通过位掩码合并短时间内的连续通知，在 UI 线程自动刷新当前活跃页面（平时零轮询、零耗电）。
+    /// </summary>
+    private void OnVaultDataChanged(VaultDataKind kind)
+    {
+        var previous = Interlocked.Or(ref _pendingDataRefresh, (int)kind);
+        if (previous != 0) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var pending = (VaultDataKind)Interlocked.Exchange(ref _pendingDataRefresh, 0);
+            if (!IsUnlocked || pending == 0) return;
+
+            if ((pending & VaultDataKind.Passkeys) != 0 && CurrentPage is PasskeysViewModel passkeys)
+                _ = passkeys.RefreshAsync();
+            if ((pending & VaultDataKind.Ciphers) != 0 && CurrentPage is VaultViewModel vault)
+                _ = vault.RefreshAsync();
+        });
+    }
+
+    /// <summary>
+    /// 应用切回前台时调用：
+    ///   · 若后台系统入口（如 Android 通行密钥授权弹窗）已解锁会话，则主界面无缝进入已解锁状态；
+    ///   · 若当前停留在通行密钥页，顺手刷新系统设置开关状态（刚从系统设置开启回来立即变绿）。
+    /// </summary>
+    public void OnAppResumed()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsUnlocked)
+            {
+                try
+                {
+                    if (_session.Services.GetRequiredService<IAuthSession>().IsUnlocked)
+                        _ = OnUnlockedAsync();
+                }
+                catch { /* 宿主未就绪时忽略 */ }
+                return;
+            }
+
+            if (CurrentPage is PasskeysViewModel passkeys)
+                passkeys.RefreshNativeStatus();
         });
     }
 
@@ -638,9 +705,9 @@ public partial class ShellViewModel : ObservableObject, IShell
         var row = vault.Rows.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
                   ?? vault.Rows.FirstOrDefault();
 
-        // 先清空再选：手机端"就地展开"挂在选中变化上，直接赋同一行不会触发（截不到展开态）
-        vault.SelectedRow = null;
-        vault.SelectedRow = row;
+        // 先清空再打开：窄屏由 ToggleRow 驱动就地展开，桌面由 SelectedRow 驱动右栏
+        vault.CloseDetailCommand.Execute(null);
+        if (row is not null) vault.ToggleRow(row);
 
         // TAMA_UI_SNAPSHOT_EDIT=1：顺带进编辑态（编辑表单的排版要单独核对）
         if (Environment.GetEnvironmentVariable("TAMA_UI_SNAPSHOT_EDIT") == "1" && vault.Selected is { } detail)
@@ -653,6 +720,9 @@ public partial class ShellViewModel : ObservableObject, IShell
     {
         if (_notifier is not null) _notifier.Completed -= OnVaultSyncCompleted;
         _notifier = null;
+        if (_dataChanges is not null) _dataChanges.Changed -= OnVaultDataChanged;
+        _dataChanges = null;
+        Interlocked.Exchange(ref _pendingDataRefresh, 0);
 
         if (_clock is not null) _clock.Synced -= OnClockSynced;
         _clock = null;

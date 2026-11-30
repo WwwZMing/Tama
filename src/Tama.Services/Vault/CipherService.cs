@@ -24,6 +24,7 @@ public class CipherService : IVaultApi
     private readonly BitwardenAccountService _accounts;
     private readonly IBitwardenApiClient _bitwarden;
     private readonly IPasskeyApi? _passkeys;
+    private readonly IVaultDataChangeNotifier? _dataChanges;
     private static readonly ILogger Log = Serilog.Log.ForContext<CipherService>();
 
     /// <param name="passkeys">
@@ -32,12 +33,13 @@ public class CipherService : IVaultApi
     /// 正是这份文件最不该有的失败方式。
     /// </param>
     public CipherService(TamaDbContext dbVault, BitwardenAccountService accounts, IBitwardenApiClient bitwarden,
-        IPasskeyApi? passkeys = null)
+        IPasskeyApi? passkeys = null, IVaultDataChangeNotifier? dataChanges = null)
     {
         _dbVault = dbVault;
         _accounts = accounts;
         _bitwarden = bitwarden;
         _passkeys = passkeys;
+        _dataChanges = dataChanges;
     }
 
     public async Task<CipherSearchResponse> Search(CipherSearchRequest? req)
@@ -205,6 +207,7 @@ public class CipherService : IVaultApi
         };
         _dbVault.Ciphers.Add(localCipher);
         await _dbVault.SaveChangesAsync();
+        _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
 
         var keys = await _accounts.FindBitwardenAccount(req.AccountId);
         if (keys != null)
@@ -296,6 +299,7 @@ public class CipherService : IVaultApi
         local.RetryCount = 0;
         local.LastAttempt = null;
         await _dbVault.SaveChangesAsync();
+        _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
 
         var keys = await _accounts.FindBitwardenAccount(null);
         if (keys == null) return;
@@ -350,6 +354,7 @@ public class CipherService : IVaultApi
         {
             _dbVault.Ciphers.Remove(localForDelete);
             await _dbVault.SaveChangesAsync();
+            _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
             Log.Information("Deleted never-pushed local cipher {Id} without contacting the server", id);
             return;
         }
@@ -380,6 +385,7 @@ public class CipherService : IVaultApi
                             _dbVault.Ciphers.Remove(localCipher);
                         }
                         await _dbVault.SaveChangesAsync();
+                        _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
                     }
                     return;
                 }
@@ -404,6 +410,7 @@ public class CipherService : IVaultApi
             local.SyncStatus = "pending";
             local.PendingOp = "delete";
             await _dbVault.SaveChangesAsync();
+            _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
         }
     }
 
@@ -433,6 +440,7 @@ public class CipherService : IVaultApi
             localCipher.Login.Uris = MergeUriLists(localCipher.Login.Uris, req.Login.Uris);
         }
         await _dbVault.SaveChangesAsync();
+        _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
         return localCipher;
     }
 

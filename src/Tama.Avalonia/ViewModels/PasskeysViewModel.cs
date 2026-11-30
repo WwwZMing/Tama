@@ -44,8 +44,9 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
     [ObservableProperty] private bool _isAvailable;
     [ObservableProperty] private bool _isEmpty;
 
-    // Windows 11 原生通行密钥提供程序状态
+    // 系统原生通行密钥提供程序状态（Windows 11 / Android 14+）
     [ObservableProperty] private bool _showNativeProvider;
+    [ObservableProperty] private bool _supportsManualNativeRegistration = true;
     [ObservableProperty] private NativePasskeyState _nativeState;
     [ObservableProperty] private string _nativeSummary = "";
     [ObservableProperty] private string? _nativeDetail;
@@ -53,7 +54,8 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
 
     public bool IsNativeEnabled => NativeState == NativePasskeyState.Enabled;
     public bool IsNativeRegistered => NativeState is NativePasskeyState.Enabled or NativePasskeyState.DisabledInSettings;
-    public bool CanRegisterNative => NativeState == NativePasskeyState.NotRegistered;
+    public bool CanRegisterNative => SupportsManualNativeRegistration && NativeState == NativePasskeyState.NotRegistered;
+    public bool CanManageNativeRegistration => SupportsManualNativeRegistration && IsNativeRegistered;
     public bool CanOpenNativeSettings => NativeState is NativePasskeyState.DisabledInSettings or NativePasskeyState.Enabled;
 
     public string NativeBadgeText => NativeState switch
@@ -70,37 +72,66 @@ public partial class PasskeysViewModel(AppSession session, ShellAccessor shell, 
         OnPropertyChanged(nameof(IsNativeEnabled));
         OnPropertyChanged(nameof(IsNativeRegistered));
         OnPropertyChanged(nameof(CanRegisterNative));
+        OnPropertyChanged(nameof(CanManageNativeRegistration));
         OnPropertyChanged(nameof(CanOpenNativeSettings));
         OnPropertyChanged(nameof(NativeBadgeText));
+    }
+
+    partial void OnSupportsManualNativeRegistrationChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRegisterNative));
+        OnPropertyChanged(nameof(CanManageNativeRegistration));
     }
 
     private IPasskeyApi Passkeys => session.Services.GetRequiredService<IPasskeyApi>();
     private INativePasskeyProviderService NativeProvider => session.Services.GetRequiredService<INativePasskeyProviderService>();
 
+    private bool _refreshInFlight;
+    private bool _refreshQueued;
+
     public override Task OnActivatedAsync() => RefreshAsync();
 
     [RelayCommand]
-    private async Task RefreshAsync()
+    public async Task RefreshAsync()
     {
-        ClearError();
+        if (_refreshInFlight)
+        {
+            _refreshQueued = true;
+            return;
+        }
+
+        _refreshInFlight = true;
         try
         {
-            IsAvailable = Passkeys.Available();
-            RefreshNativeStatus();
-            var entries = await Passkeys.List();
-            Entries.Clear();
-            foreach (var entry in entries) Entries.Add(new PasskeyRow(entry, this));
-            IsEmpty = Entries.Count == 0;
+            do
+            {
+                _refreshQueued = false;
+                ClearError();
+                try
+                {
+                    IsAvailable = Passkeys.Available();
+                    RefreshNativeStatus();
+                    var entries = await Passkeys.List();
+                    Entries.Clear();
+                    foreach (var entry in entries) Entries.Add(new PasskeyRow(entry, this));
+                    IsEmpty = Entries.Count == 0;
+                }
+                catch (Exception ex)
+                {
+                    Fail(ex);
+                }
+            } while (_refreshQueued);
         }
-        catch (Exception ex)
+        finally
         {
-            Fail(ex);
+            _refreshInFlight = false;
         }
     }
 
-    private void RefreshNativeStatus()
+    public void RefreshNativeStatus()
     {
         ShowNativeProvider = NativeProvider.IsPlatformSupported;
+        SupportsManualNativeRegistration = NativeProvider.SupportsManualRegistration;
         if (!ShowNativeProvider) return;
 
         var status = NativeProvider.GetStatus();

@@ -39,8 +39,24 @@ internal static class BiometricPromptHelper
         // 不 using 掉这个 Handler：Post 之后立刻 Dispose 会把 Java 侧的实例释放掉，
         // 而排队的消息还没执行（一次性小对象，交给 GC 更安全）。
         var handler = new Handler(looper);
-        handler.Post(() => Launch(activity, title, subtitle, tcs));
+        handler.Post(() => Launch(activity, title, subtitle, tcs, requireTrackedResumed: true));
         return await tcs.Task;
+    }
+
+    /// <summary>在指定的已处于前台的 FragmentActivity 上弹系统生物识别（供 CredentialProviderActivity 使用）。</summary>
+    public static Task<bool> ShowOnActivityAsync(FragmentActivity activity, string title, string subtitle)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looper = Looper.MainLooper;
+        if (looper == null)
+        {
+            tcs.TrySetResult(false);
+            return tcs.Task;
+        }
+
+        var handler = new Handler(looper);
+        handler.Post(() => Launch(activity, title, subtitle, tcs, requireTrackedResumed: false));
+        return tcs.Task;
     }
 
     private static async Task<FragmentActivity?> WaitForResumedActivityAsync()
@@ -61,13 +77,13 @@ internal static class BiometricPromptHelper
     }
 
     private static void Launch(FragmentActivity activity, string title, string subtitle,
-        TaskCompletionSource<bool> tcs)
+        TaskCompletionSource<bool> tcs, bool requireTrackedResumed)
     {
         try
         {
-            // BiometricPrompt 要求 FragmentActivity（我们的 MainActivity 是
-            // AvaloniaActivity : AppCompatActivity : FragmentActivity，满足）。
-            if (activity.IsFinishing || activity.IsDestroyed || !AndroidPlatform.IsResumed(activity))
+            // BiometricPrompt 要求 FragmentActivity（MainActivity 与 TamaCredentialProviderActivity 均满足）。
+            if (activity.IsFinishing || activity.IsDestroyed
+                || (requireTrackedResumed && !AndroidPlatform.IsResumed(activity)))
             {
                 tcs.TrySetResult(false);
                 return;

@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tama.Avalonia.Services;
 using Tama.Avalonia.ViewModels;
 using Tama.Avalonia.Views;
+using Tama.Services.Sync;
 
 namespace Tama.Avalonia;
 
@@ -20,9 +21,58 @@ public partial class App : Application
     /// <summary>平台头在建好主机后塞进来（桌面头的 <c>Program.Main</c> / Android 的 Application）。</summary>
     public static AppEnvironment? HostEnvironment { get; set; }
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    /// <summary>
+    /// Android 端无头冷启动开关：系统仅唤醒 <c>CredentialProviderService</c> / <c>AutofillService</c> 时，
+    /// 推迟加载 <c>App.axaml</c> 样式、构建 <c>ShellView</c> 与执行自动生物识别轮询，
+    /// 直到用户真正打开 <c>MainActivity</c> 才调用 <see cref="EnsureMobileUiInitialized"/> 按需建 UI。
+    /// </summary>
+    public static bool DeferMobileUi { get; set; }
+
+    private bool _xamlLoaded;
+    private bool _mobileUiInitialized;
+
+    public override void Initialize()
+    {
+        if (DeferMobileUi) return;
+        EnsureXamlLoaded();
+    }
+
+    private void EnsureXamlLoaded()
+    {
+        if (_xamlLoaded) return;
+        _xamlLoaded = true;
+        AvaloniaXamlLoader.Load(this);
+    }
 
     public override void OnFrameworkInitializationCompleted()
+    {
+        if (DeferMobileUi && ApplicationLifetime is ISingleViewApplicationLifetime)
+        {
+            // Android 无头冷启动路径：此时不建 ShellView / 不触碰 AppHost，保证 CredMan 冷唤醒毫秒级响应
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
+
+        InitializeInteractiveUi();
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Android <c>MainActivity.OnCreate</c> 在挂接 AvaloniaView 之前调用，按需完成完整 UI 初始化。</summary>
+    public static void EnsureMobileUiInitialized()
+    {
+        if (Current is App app)
+            app.InitializeMobileUiOnce();
+    }
+
+    private void InitializeMobileUiOnce()
+    {
+        if (_mobileUiInitialized) return;
+        _mobileUiInitialized = true;
+        EnsureXamlLoaded();
+        InitializeInteractiveUi();
+    }
+
+    private void InitializeInteractiveUi()
     {
         var env = HostEnvironment
                   ?? throw new InvalidOperationException("AppHost.Build 必须先于 Avalonia 启动执行。");
@@ -30,13 +80,24 @@ public partial class App : Application
         var services = env.Host.Services;
         services.GetRequiredService<ThemeService>().Initialize();
         var autoLock = services.GetRequiredService<AutoLockService>();
+        var syncWorker = services.GetRequiredService<SyncWorker>();
 
         var clipboard = services.GetRequiredService<ClipboardService>();
         var shell = new ShellViewModel(env.Session, services.GetRequiredService<ThemeService>(),
             services.GetRequiredService<ShellAccessor>(), autoLock, clipboard);
 
         PlatformHooks.SystemLockRequested = autoLock.TriggerSystemLock;
-        PlatformHooks.AppResumed = autoLock.EvaluateNow;
+        PlatformHooks.AppResumed = () =>
+        {
+            syncWorker.SetBackgroundState(false);
+            autoLock.EvaluateNow();
+            shell.OnAppResumed();
+        };
+        PlatformHooks.AppBackgrounded = () =>
+        {
+            autoLock.OnBackgrounded();
+            syncWorker.SetBackgroundState(true);
+        };
 
         // 剪贴板与文件选择器要用 TopLevel；两种生命周期取值方式不同，收在一个 lambda 里
         TopLevel? CurrentTopLevel() => ApplicationLifetime switch
@@ -56,7 +117,11 @@ public partial class App : Application
             var window = new MainWindow { DataContext = shell };
             desktopLifetime.MainWindow = window;
             AttachActivityTracking(window, autoLock);
-            window.Activated += (_, _) => autoLock.EvaluateNow();
+            window.Activated += (_, _) =>
+            {
+                autoLock.EvaluateNow();
+                shell.OnAppResumed();
+            };
 
             // 窄窗口切换成单栏（与手机同一套布局），阈值和 Blazor 版的 640px 断点不是一回事：
             // 这里是"列表 340 + 详情最少 420"的物理下限。
@@ -98,8 +163,6 @@ public partial class App : Application
 
             _ = shell.InitializeAsync();
         }
-
-        base.OnFrameworkInitializationCompleted();
     }
 
     /// <summary>
@@ -153,14 +216,11 @@ public partial class App : Application
             ApplySafeArea(insets.SafeAreaPadding);
             insets.SafeAreaChanged += (_, e) => ApplySafeArea(e.SafeAreaPadding);
 
-            // 首帧之后 RenderScaling 才可信：补一次（这时 insets 也已经是最终值）
-            var reapplied = false;
+            // 首帧之后 RenderScaling 才可信：补一次后立即退订，避免后续每次滚动布局更新都空跑回调
             void OnLayoutUpdated(object? _, EventArgs __)
             {
-                if (reapplied) return;
-                reapplied = true;
+                root.LayoutUpdated -= OnLayoutUpdated;
                 ApplySafeArea(insets.SafeAreaPadding);
-
             }
 
             root.LayoutUpdated += OnLayoutUpdated;
@@ -195,12 +255,12 @@ public partial class App : Application
     /// </summary>
     private static void AttachActivityTracking(InputElement root, AutoLockService autoLock)
     {
-        const RoutingStrategies all = RoutingStrategies.Tunnel | RoutingStrategies.Bubble;
-        root.AddHandler(InputElement.PointerPressedEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
-        root.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
-        root.AddHandler(InputElement.KeyDownEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
-        root.AddHandler(InputElement.TextInputEvent, (_, _) => autoLock.RecordActivity(), all, handledEventsToo: true);
-        root.AddHandler(InputElement.PointerMovedEvent, (_, _) => autoLock.RecordPointerMove(), all, handledEventsToo: true);
+        // 只挂 Tunnel（避免 Tunnel|Bubble 每次触控/移动触发两遍）
+        root.AddHandler(InputElement.PointerPressedEvent, (_, _) => autoLock.RecordActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        root.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => autoLock.RecordActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        root.AddHandler(InputElement.KeyDownEvent, (_, _) => autoLock.RecordActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        root.AddHandler(InputElement.TextInputEvent, (_, _) => autoLock.RecordActivity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        root.AddHandler(InputElement.PointerMovedEvent, (_, _) => autoLock.RecordPointerMove(), RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     /// <summary>桌面头在窗口出现前调用一次，保证 <c>ThemeVariant</c> 在首帧就正确。</summary>

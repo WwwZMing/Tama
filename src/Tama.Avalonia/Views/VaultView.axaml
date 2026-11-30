@@ -7,41 +7,34 @@
              x:Class="Tama.Avalonia.Views.VaultView"
              x:DataType="vm:VaultViewModel">
 
-    <Grid>
+    <!-- 桌面与窄屏共享唯一 VaultListView，避免实例化双份 ListBox 与双份数据订阅 -->
+    <Grid x:Name="RootGrid" Classes="vaultsplit" Classes.compact="{Binding IsCompact}"
+          ColumnDefinitions="396,Auto,*">
 
-        <!-- ==================== 桌面：列表 396 + 细分隔线 + 详情 ==================== -->
-        <Grid ColumnDefinitions="396,Auto,*" Margin="12,8,16,12"
-              IsVisible="{Binding !IsCompact}">
+        <views:VaultListView x:Name="ListPane" Grid.Column="0" />
 
-            <views:VaultListView Grid.Column="0" />
+        <Border Grid.Column="1" Classes="vdivider" Margin="8,10,12,10"
+                IsVisible="{Binding !IsCompact}" />
 
-            <Border Grid.Column="1" Classes="vdivider" Margin="8,10,12,10" />
-
-            <Grid Grid.Column="2">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
-                            IsVisible="{Binding !HasSelection}">
-                    <Border Classes="itembadge accent" Width="52" Height="52" CornerRadius="16">
-                        <Path Classes="icon accent" Data="{x:Static root:Icons.Vault}" Width="24" Height="24" />
-                    </Border>
-                    <StackPanel Spacing="4" HorizontalAlignment="Center">
-                        <TextBlock Text="选择一个条目" Classes="h2" HorizontalAlignment="Center" />
-                        <TextBlock Text="从左侧列表查看凭据详情，或直接新建一条" Classes="muted" HorizontalAlignment="Center" />
-                    </StackPanel>
-                    <Button Classes="secondary" Command="{Binding NewLoginCommand}" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Path Classes="icon strong" Data="{x:Static root:Icons.Plus}" Width="14" Height="14" />
-                            <TextBlock Text="新建登录" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+        <Grid Grid.Column="2" IsVisible="{Binding !IsCompact}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                        IsVisible="{Binding !HasSelection}">
+                <Border Classes="itembadge accent" Width="52" Height="52" CornerRadius="16">
+                    <Path Classes="icon accent" Data="{x:Static root:Icons.Vault}" Width="24" Height="24" />
+                </Border>
+                <StackPanel Spacing="4" HorizontalAlignment="Center">
+                    <TextBlock Text="选择一个条目" Classes="h2" HorizontalAlignment="Center" />
+                    <TextBlock Text="从左侧列表查看凭据详情，或直接新建一条" Classes="muted" HorizontalAlignment="Center" />
                 </StackPanel>
+                <Button Classes="secondary" Command="{Binding NewLoginCommand}" HorizontalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon strong" Data="{x:Static root:Icons.Plus}" Width="14" Height="14" />
+                        <TextBlock Text="新建登录" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
 
-                <ContentControl Content="{Binding Selected}" IsVisible="{Binding HasSelection}" />
-            </Grid>
-        </Grid>
-
-        <!-- ==================== 窄屏：单栏列表 + 就地展开 ==================== -->
-        <Grid Margin="8,4,8,0" IsVisible="{Binding IsCompact}">
-            <views:VaultListView />
+            <ContentControl Content="{Binding Selected}" IsVisible="{Binding HasSelection}" />
         </Grid>
     </Grid>
 </UserControl>

@@ -5,6 +5,7 @@ using Android.OS;
 using Android.Views;
 using AndroidX.Core.View;
 using Avalonia.Android;
+using Tama.Avalonia.Behaviors;
 using Tama.Avalonia.Services;
 using System.Runtime.Versioning;
 
@@ -48,21 +49,18 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const float TargetRefreshRate = 120f;
     private KeyboardLayoutListener? _keyboardLayoutListener;
-    private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
-        // 先登记再走 base：Avalonia 的主机在 base 里建界面，期间可能就有平台调用
+        // 先登记当前 Activity，再按需唤醒 Host + Avalonia UI，最后交由 base 挂载 AvaloniaView
         AndroidPlatform.CurrentActivity = this;
         AppDeepLinkRouter.Receive(Intent?.DataString);
+        TamaApplication.EnsureUiInitialized();
         base.OnCreate(savedInstanceState);
 
         _keyboardLayoutListener = new KeyboardLayoutListener(this);
         Window?.DecorView?.ViewTreeObserver?.AddOnGlobalLayoutListener(_keyboardLayoutListener);
         Window?.DecorView?.Post(UpdateKeyboardInset);
-
-        _screenOffReceiver = new ScreenOffReceiver();
-        RegisterReceiver(_screenOffReceiver, new IntentFilter(Intent.ActionScreenOff));
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -77,6 +75,7 @@ public class MainActivity : AvaloniaMainActivity
         AndroidPlatform.CurrentActivity = this;
         base.OnResume();
         RequestHighRefreshRate();
+        SmoothTouchScroll.DisplayRefreshRateProvider = GetDisplayRefreshRate;
         AndroidPlatform.MarkResumed(this);
         PlatformHooks.NotifyAppResumed();
         Window?.DecorView?.Post(UpdateKeyboardInset);
@@ -86,6 +85,13 @@ public class MainActivity : AvaloniaMainActivity
     {
         AndroidPlatform.MarkPaused(this);
         base.OnPause();
+    }
+
+    protected override void OnStop()
+    {
+        // 退入后台：立即停掉 5 秒自动锁定时器与 5 秒同步轮询，实现真正的零后台唤醒低功耗
+        PlatformHooks.NotifyAppBackgrounded();
+        base.OnStop();
     }
 
     protected override void OnDestroy()
@@ -99,22 +105,7 @@ public class MainActivity : AvaloniaMainActivity
             observer.RemoveOnGlobalLayoutListener(_keyboardLayoutListener);
         _keyboardLayoutListener = null;
 
-        if (_screenOffReceiver is not null)
-        {
-            try { UnregisterReceiver(_screenOffReceiver); }
-            catch { /* 已注销时忽略 */ }
-            _screenOffReceiver = null;
-        }
         base.OnDestroy();
-    }
-
-    private sealed class ScreenOffReceiver : BroadcastReceiver
-    {
-        public override void OnReceive(Context? context, Intent? intent)
-        {
-            if (intent?.Action == Intent.ActionScreenOff)
-                PlatformHooks.NotifySystemLock("屏幕已锁定，保险库已自动锁定");
-        }
     }
 
     private void UpdateKeyboardInset()
@@ -179,6 +170,16 @@ public class MainActivity : AvaloniaMainActivity
         if (root is not ViewGroup group) return;
         for (var i = 0; i < group.ChildCount; i++)
             ApplySurfaceFrameRate(group.GetChildAt(i), attemptsRemaining);
+    }
+
+    private static double GetDisplayRefreshRate()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            var rate = AndroidPlatform.CurrentActivity?.Display?.RefreshRate ?? 0f;
+            if (rate >= 30f) return rate;
+        }
+        return 60.0;
     }
 
     [SupportedOSPlatform("android30.0")]

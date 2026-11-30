@@ -25,3 +25,39 @@ public sealed class VaultSyncNotifier : IVaultSyncNotifier
 
     public void Raise(VaultSyncResult result) => Completed?.Invoke(result);
 }
+
+/// <summary>本地加密数据库发生变化的数据种类（进程内实时刷新 UI 用，零轮询）。</summary>
+[Flags]
+public enum VaultDataKind
+{
+    Ciphers = 1 << 0,
+    Passkeys = 1 << 1,
+}
+
+/// <summary>
+/// 本地保险库写入（含 Android Credential Manager、Windows 原生 Passkey 插件、自动填充、
+/// 浏览器扩展等独立 DI 作用域的写入）完成后的进程内通知面。
+/// 订阅方（UI 层）只在页面处于活跃态时按需重读，平时零 CPU / 零耗电。
+/// </summary>
+public interface IVaultDataChangeNotifier
+{
+    event Action<VaultDataKind>? Changed;
+
+    void NotifyChanged(VaultDataKind kind);
+}
+
+public sealed class VaultDataChangeNotifier : IVaultDataChangeNotifier
+{
+    public event Action<VaultDataKind>? Changed;
+
+    public void NotifyChanged(VaultDataKind kind)
+    {
+        var handlers = Changed;
+        if (handlers is null) return;
+        foreach (Action<VaultDataKind> handler in handlers.GetInvocationList())
+        {
+            try { handler(kind); }
+            catch { /* 订阅方异常不能破坏写库事务 */ }
+        }
+    }
+}

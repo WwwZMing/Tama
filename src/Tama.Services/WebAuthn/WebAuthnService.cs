@@ -27,18 +27,21 @@ public class WebAuthnService : IWebAuthnApi
     private readonly DatabaseKeyService _dbKeyService;
     private readonly IPasskeyPlatformService _platform;
     private readonly PasskeyService _passkey;
+    private readonly IVaultDataChangeNotifier? _dataChanges;
     private static readonly ILogger Log = Serilog.Log.ForContext<WebAuthnService>();
 
     public WebAuthnService(
         TamaDbContext dbVault,
         DatabaseKeyService dbKeyService,
         IPasskeyPlatformService platform,
-        PasskeyService passkey)
+        PasskeyService passkey,
+        IVaultDataChangeNotifier? dataChanges = null)
     {
         _dbVault = dbVault;
         _dbKeyService = dbKeyService;
         _platform = platform;
         _passkey = passkey;
+        _dataChanges = dataChanges;
     }
 
     /// <summary>
@@ -176,6 +179,7 @@ public class WebAuthnService : IWebAuthnApi
         authData[35] = (byte)(record.Counter >> 8);
         authData[36] = (byte)record.Counter;
         await _dbVault.SaveChangesAsync();
+        _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
 
         // signature = sign(authenticatorData || clientDataHash)
         // WebAuthn 规范 §6.1.4：签名覆盖 authenticatorData 在前、clientDataHash 在后的拼接。

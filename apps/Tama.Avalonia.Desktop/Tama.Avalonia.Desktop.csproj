@@ -26,4 +26,15 @@
     <ProjectReference Include="..\..\src\Tama.Avalonia\Tama.Avalonia.csproj" />
   </ItemGroup>
 
+  <!--
+    Sparse Package 身份生效时，Windows 11 任务栏/开始菜单会从 ExternalLocation（即本输出目录）
+    读取 AppxManifest.xml 声明的 Assets\Square44x44Logo.png 等图标，而不再使用 exe 内嵌图标；
+    这里自动随构建/发布复制到输出目录，避免 dotnet run 任务栏显示空白图标。
+  -->
+  <ItemGroup>
+    <Content Include="..\..\packaging\windows\Assets\*.png"
+             Link="Assets\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

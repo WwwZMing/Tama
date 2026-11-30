@@ -121,6 +121,12 @@ try {
     $ms.Dispose()
 }
 
+# 同步一份到 ExternalLocation\Assets：Sparse Package 注册后 PackageRootFolder 指向 ExternalLocation，
+# Windows 11 任务栏与开始菜单会从 ExternalLocation\Assets\Square44x44Logo.png 读取图标。
+$externalAssetsDir = Join-Path $ExternalLocation 'Assets'
+New-Item -ItemType Directory -Force -Path $externalAssetsDir | Out-Null
+Copy-Item -Path (Join-Path $assetsDir '*.png') -Destination $externalAssetsDir -Force
+
 # 3. 如有旧注册先干净卸载再重注册
 $existing = Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue
 if ($existing) {

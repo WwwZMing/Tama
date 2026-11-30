@@ -19,7 +19,9 @@
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <!-- Release 下启用 Profiled AOT / ReadyToRun，避免冷启动和首次滑动期间 .NET Tiered JIT 满核抢占 UI 线程 -->
+    <AndroidEnableProfiledAot Condition="'$(Configuration)' == 'Release'">true</AndroidEnableProfiledAot>
+    <AndroidEnableProfiledAot Condition="'$(Configuration)' != 'Release'">false</AndroidEnableProfiledAot>
 
     <!--
       手动 adb install 的 APK 必须自包含。
@@ -32,27 +34,20 @@
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
 
     <!--
-      手机上的 GC 微调（2026-11-14，真机实测）。
+      手机上的 GC 微调（2026-11-28 真机内核 atrace 实测修正）。
 
-      Android 上**没有别的 GC 可换**：Satori 是整套替换运行时、且 Android 只支持 PublishAot=true；
-      APK 里也只有 libcoreclr.so + libclrjit.so（没有 libclrgc/libclrgcexp），
-      所以 GCName 这个开关在这里没有目标可指。能调的就是默认 Workstation GC 的几个旋钮。
+      Android 上**没有别的 GC 可换**：APK 里是 CoreCLR（libcoreclr.so + libclrjit.so）。
+      ⚠ 严禁开启 System.GC.ConserveMemory（曾设为 3）：
+         在 .NET 11 Android (CoreCLR) 下，ConserveMemory>0 会把 Gen0/Gen1/Gen2 预算压得很紧，
+         导致 120Hz 长距离滑动时每 ~650-890ms 就触发一次 Gen2 GC；而每次 Gen2 GC 都会同步拉起
+         .NET Android GC Bridge（JavaMarshal + ART Explicit concurrent copying GC），
+         在真机上冻结 UI 线程与 Avalonia 渲染线程长达 46~58ms（120Hz 连掉 6~7 帧，表现为“滑到中间突然顿一下”）。
+         关闭 ConserveMemory（恢复默认 0）后，滑动期短命对象留在 Gen0/Gen1 亚毫秒回收，避免频繁撞上 GC Bridge。
 
-      ✅ System.GC.ConserveMemory=3（见下面 ItemGroup）—— 让 GC 早回收、少留闲置容量。
-         实测（5 次冷启动取中位数）：575ms vs 基线 578ms（等于没变化），
-         TOTAL PSS 308MB vs 基线 326MB（约 -18MB）。留着。
-
-      ❌ ConcurrentGarbageCollection=false —— 试过并**放弃**：
-         578ms → 711ms，冷启动慢了 23%（阻塞式 GC 不能和启动期的分配重叠）。
-         单窗口 UI 的那点后台线程开销，抵不上启动肉眼可见地变慢。
-
+      ❌ ConcurrentGarbageCollection=false —— 试过并**放弃**（冷启动慢 23%）。
       没开 Server GC（UI 进程只有反效果），也没设 GCHeapHardLimit（设不好会被 OOM 杀掉）。
     -->
   </PropertyGroup>
-
-  <ItemGroup>
-    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="3" />
-  </ItemGroup>
 
   <ItemGroup>
     <AndroidResource Include="Icon.png">
@@ -66,6 +61,8 @@
     <!-- 生物识别弹窗（BiometricPrompt）。包名带 Xamarin. 前缀，命名空间才是 AndroidX.Biometric。
          版本沿用 MAUI 时代验证过的 1.1.0.33（与本机 nuget 缓存一致）。 -->
     <PackageReference Include="Xamarin.AndroidX.Biometric" Version="1.1.0.33" />
+    <!-- Android 14+ 原生通行密钥提供程序（Credential Manager / CredentialProviderService） -->
+    <PackageReference Include="Xamarin.AndroidX.Credentials" Version="1.6.0.1" />
   </ItemGroup>
 
   <ItemGroup>
