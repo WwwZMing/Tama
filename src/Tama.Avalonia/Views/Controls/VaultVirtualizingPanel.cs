@@ -183,7 +183,7 @@ public sealed class VaultVirtualizingPanel : VirtualizingPanel
             container.Arrange(new Rect(0, y, width, h));
         }
 
-        return new Size(width, GetTotalHeight(count));
+        return new Size(width, Math.Max(finalSize.Height, GetTotalHeight(count)));
     }
 
     protected override Control? ContainerFromIndex(int index)

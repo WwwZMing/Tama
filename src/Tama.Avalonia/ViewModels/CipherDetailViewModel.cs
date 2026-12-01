@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Tama.Avalonia.Services;
+using Tama.Core;
 using Tama.Core.Contracts;
 
 namespace Tama.Avalonia.ViewModels;
@@ -94,10 +95,14 @@ public partial class CipherDetailViewModel : ObservableObject
     partial void OnIsEditingChanged(bool value)
     {
         NotifyReadOnlyVisible();
+        OnPropertyChanged(nameof(ShowDesktopDelete));
         OnPropertyChanged(nameof(ShowCompactEditBar));
         OnPropertyChanged(nameof(ShowCompactOverlayEditBar));
         OnPropertyChanged(nameof(ShowCompactInlineEditBar));
     }
+
+    /// <summary>编辑态隐藏删除按钮，给标题栏留出充足空间，避免长名称挤折行。</summary>
+    public bool ShowDesktopDelete => !IsNew && !IsEditing;
 
     /// <summary>只在浮层托管模式下关浮层；就地展开的编辑器不能把别人的浮层关掉。</summary>
     private void CloseOverlayIfHosted()
@@ -189,12 +194,91 @@ public partial class CipherDetailViewModel : ObservableObject
     /// <summary>空字段不占一行：手机上一行就是 40 多像素。</summary>
     public bool HasUsername => !string.IsNullOrWhiteSpace(Username);
 
-    partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(HasUsername));
+    public bool UsernameHasBoundaryWhitespace => CredentialTextHelper.HasBoundaryWhitespace(Username);
+    public bool UsernameHasFullWidth => CredentialTextHelper.HasFullWidthChars(Username);
+    public bool UsernameHasAnomaly => UsernameHasBoundaryWhitespace || UsernameHasFullWidth;
 
+    partial void OnUsernameChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasUsername));
+        OnPropertyChanged(nameof(UsernameHasBoundaryWhitespace));
+        OnPropertyChanged(nameof(UsernameHasFullWidth));
+        OnPropertyChanged(nameof(UsernameHasAnomaly));
+    }
 
     public bool HasUri => !string.IsNullOrWhiteSpace(Uri);
 
-    partial void OnUriChanged(string value) => OnPropertyChanged(nameof(HasUri));
+    public bool UriHasBoundaryWhitespace => CredentialTextHelper.HasBoundaryWhitespace(Uri);
+    public bool UriHasFullWidth => CredentialTextHelper.HasFullWidthChars(Uri);
+    public bool UriHasAnomaly => UriHasBoundaryWhitespace || UriHasFullWidth;
+
+    partial void OnUriChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasUri));
+        OnPropertyChanged(nameof(UriHasBoundaryWhitespace));
+        OnPropertyChanged(nameof(UriHasFullWidth));
+        OnPropertyChanged(nameof(UriHasAnomaly));
+    }
+
+    public bool PasswordHasBoundaryWhitespace => CredentialTextHelper.HasBoundaryWhitespace(Password);
+    public bool PasswordHasFullWidth => CredentialTextHelper.HasFullWidthChars(Password);
+    public bool PasswordHasAnomaly => PasswordHasBoundaryWhitespace || PasswordHasFullWidth;
+
+    /// <summary>明文展开且存在异常字符时，在编辑框下给出着色显形预览。</summary>
+    public bool ShowPasswordAnomalyPreview => IsPasswordVisible && PasswordHasAnomaly;
+
+    [RelayCommand]
+    private void TrimUsername() => Username = CredentialTextHelper.TrimBoundaryWhitespace(Username);
+
+    [RelayCommand]
+    private void ConvertUsernameToHalfWidth() => Username = CredentialTextHelper.ConvertFullWidthToHalfWidth(Username);
+
+    [RelayCommand]
+    private void TrimPassword() => Password = CredentialTextHelper.TrimBoundaryWhitespace(Password);
+
+    [RelayCommand]
+    private void ConvertPasswordToHalfWidth() => Password = CredentialTextHelper.ConvertFullWidthToHalfWidth(Password);
+
+    [RelayCommand]
+    private void TrimUri() => Uri = CredentialTextHelper.TrimBoundaryWhitespace(Uri);
+
+    [RelayCommand]
+    private void ConvertUriToHalfWidth() => Uri = CredentialTextHelper.ConvertFullWidthToHalfWidth(Uri);
+
+    [RelayCommand]
+    private async Task ScanTotpQrAsync()
+    {
+        var scanned = await _dialogs.ScanQrCodeAsync(
+            "识别 TOTP 二维码",
+            "直接识别屏幕上的 2FA 二维码，或使用剪贴板截图、图片文件与摄像头。",
+            ValidateTotpPayload);
+
+        if (string.IsNullOrWhiteSpace(scanned)) return;
+
+        TotpSecret = scanned;
+        OnPropertyChanged(nameof(HasTotp));
+        StartTotpTimer();
+        _shell.Shell.Toast("已识别并填入 TOTP 密钥", ToastKind.Success);
+    }
+
+    private (bool Ok, string? Error) ValidateTotpPayload(string raw)
+    {
+        if (raw.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase))
+            return (true, null);
+
+        try
+        {
+            var code = Passwords.Totp(raw, Clock.UnixNow);
+            if (!string.IsNullOrEmpty(code.Code))
+                return (true, null);
+        }
+        catch
+        {
+            // 非有效 TOTP 密钥
+        }
+
+        return (false, "识别到了二维码，但内容不是有效的 TOTP 密钥（应为 otpauth:// 链接或 Base32 密钥）");
+    }
 
     /// <summary>密码可见切换（手机上默认隐藏，点眼睛才显示原文）。</summary>
     [ObservableProperty] private bool _isPasswordVisible;
@@ -212,6 +296,7 @@ public partial class CipherDetailViewModel : ObservableObject
         OnPropertyChanged(nameof(PasswordDisplay));
         OnPropertyChanged(nameof(PasswordEyeIcon));
         OnPropertyChanged(nameof(EditorPasswordChar));
+        OnPropertyChanged(nameof(ShowPasswordAnomalyPreview));
     }
 
     /// <summary>眼睛按钮的图标跟着状态换：看得见时给"遮住"，看不见时给"睁开"。</summary>
@@ -362,8 +447,12 @@ public partial class CipherDetailViewModel : ObservableObject
 
     partial void OnPasswordChanged(string value)
     {
-        // 密码变了，点阵长度也要跟着变
+        // 密码变了，点阵长度与异常提示也要跟着变
         OnPropertyChanged(nameof(PasswordDisplay));
+        OnPropertyChanged(nameof(PasswordHasBoundaryWhitespace));
+        OnPropertyChanged(nameof(PasswordHasFullWidth));
+        OnPropertyChanged(nameof(PasswordHasAnomaly));
+        OnPropertyChanged(nameof(ShowPasswordAnomalyPreview));
 
         if (!IsLogin || string.IsNullOrEmpty(value))
         {

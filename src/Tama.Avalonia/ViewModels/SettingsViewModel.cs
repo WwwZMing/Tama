@@ -656,6 +656,27 @@ public partial class SettingsViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private async Task ScanTrustedDeviceQrAsync()
+    {
+        SelectedTab = 1;
+        TrustedDevicePairingError = null;
+        var scanned = await _dialogs.ScanQrCodeAsync(
+            "识别可信设备二维码",
+            "直接识别屏幕上的配对/登录二维码，或使用剪贴板截图、图片文件与摄像头。",
+            raw =>
+            {
+                var ok = raw.StartsWith("tama://pair", StringComparison.OrdinalIgnoreCase)
+                      || raw.StartsWith("tama://login", StringComparison.OrdinalIgnoreCase);
+                return ok
+                    ? (true, null)
+                    : (false, "识别到了二维码，但不是 Tama 配对（tama://pair）或登录（tama://login）二维码");
+            });
+
+        if (string.IsNullOrWhiteSpace(scanned)) return;
+        AppDeepLinkRouter.Receive(scanned);
+    }
+
+    [RelayCommand]
     private async Task BeginTrustedDevicePairingAsync()
     {
         SelectedTab = 1;
@@ -908,11 +929,13 @@ public partial class SettingsViewModel : PageViewModel
     // 「数据备份」是**导出 + 还原一体的卡片**：它们是同一个操作的正反两面，
     // 分到两处就会出现"导出在这儿、导入找不着"（这正是用户报的问题）。
 
-    /// <summary>待还原的备份字节（选完文件后暂存，点"开始还原"才真正落库）。</summary>
+    /// <summary>待导入的 JSON 字节（选完文件后暂存，点"开始导入"才真正落库）。</summary>
     private byte[]? _pendingBackup;
 
-    [ObservableProperty] private VaultImportPreview? _importPreview;
+    [ObservableProperty] private UnifiedImportPreview? _importPreview;
     [ObservableProperty] private string? _restoreFileName;
+    [ObservableProperty] private bool _importCiphers = true;
+    [ObservableProperty] private bool _importPasskeys = true;
     [ObservableProperty] private bool _restoreFolders = true;
     [ObservableProperty] private bool _skipDuplicates = true;
 
@@ -922,11 +945,11 @@ public partial class SettingsViewModel : PageViewModel
     /// </summary>
     [ObservableProperty] private bool _isRestoring;
 
-    /// <summary>还原结果（null = 还没跑过）。跑完就进**完成态**：预览收起、结果留在原地。</summary>
+    /// <summary>导入结果（null = 还没跑过）。跑完就进**完成态**：预览收起、结果留在原地。</summary>
     [ObservableProperty] private string? _restoreSummary;
     [ObservableProperty] private string? _restoreDetail;
 
-    /// <summary>这次到底有没有新条目进来。0 条时不能给"成功"语气（绿底 + 对勾 = 骗人）。</summary>
+    /// <summary>这次到底有没有新条目或通行密钥进来。0 条时不能给"成功"语气。</summary>
     private bool _restoreAnyImported;
 
     public bool HasPreview => ImportPreview is not null;
@@ -934,30 +957,27 @@ public partial class SettingsViewModel : PageViewModel
     public bool ShowRestoreSuccess => HasRestoreResult && _restoreAnyImported;
     public bool ShowRestoreNone => HasRestoreResult && !_restoreAnyImported;
 
-    /// <summary>
-    /// 预览与结果**互斥**。这一条是"完成效果"的关键：还原完如果还留着"开始还原"按钮，
-    /// 用户看不出到底成功了没有（结果只是下面一行灰字），就会再点一次。
-    /// </summary>
+    /// <summary>预览与结果互斥：导入完收起预览，只留完成态。</summary>
     public bool ShowPreview => HasPreview && !HasRestoreResult;
 
-    /// <summary>
-    /// 只有**认得出是自家备份**时才给复选框和"开始还原"。选错文件（Bitwarden / 1Password 的导出）
-    /// 时那颗按钮只会是灰的禁用状态，留在那里等于让用户怀疑"是不是又坏了"——现在只留一句原因。
-    /// </summary>
-    public bool CanPreviewRestore => ImportPreview is { IsTamaVault: true } && !HasRestoreResult;
+    /// <summary>只有认得出是受支持的 JSON 格式（Tama 备份或 Bitwarden 明文 JSON）时才展示复选框和开始按钮。</summary>
+    public bool CanPreviewRestore => ImportPreview is { IsValid: true } && !HasRestoreResult;
 
-    /// <summary>选进来的不是自家备份：标题按错误色显示。</summary>
-    public bool ShowInvalidPreview => ImportPreview is { IsTamaVault: false };
+    public bool HasPreviewCiphers => ImportPreview is { TotalCiphers: > 0 };
+    public bool HasPreviewPasskeys => ImportPreview is { Passkeys: > 0 };
 
-    public bool CanRestore => _pendingBackup is not null && ImportPreview is { IsTamaVault: true };
+    public bool ShowInvalidPreview => ImportPreview is { IsValid: false };
+
+    public bool CanRestore =>
+        _pendingBackup is not null
+        && ImportPreview is { IsValid: true } p
+        && ((ImportCiphers && p.TotalCiphers > 0) || (ImportPasskeys && p.Passkeys > 0));
 
     public string PreviewTitle => ImportPreview switch
     {
         null => "",
-        // 解析层给的原因本来就能直接给用户看（"不是 Tama 备份文件（format=…）"），
-        // 再套一层"这个文件不是 Tama 备份："会变成"不是备份：不是备份文件"这种车轱辘话
-        { IsTamaVault: false } p => string.IsNullOrWhiteSpace(p.Error) ? "这个文件不是 Tama 备份" : p.Error,
-        var p => $"{RestoreFileName} · 格式 {p.Format} v{p.Version} · 共 {p.Total} 条" +
+        { IsValid: false } p => string.IsNullOrWhiteSpace(p.Error) ? "无法识别该 JSON 文件" : p.Error,
+        var p => $"{RestoreFileName} · {p.FormatLabel} · 共 {p.TotalCiphers} 条" +
                  (p.Passkeys > 0 ? $" + 通行密钥 {p.Passkeys} 枚" : "") +
                  (p.ExportedAt is { } t ? $" · 导出于 {t.ToLocalTime():yyyy-MM-dd HH:mm}" : ""),
     };
@@ -970,11 +990,16 @@ public partial class SettingsViewModel : PageViewModel
         ? $"文件夹：{string.Join("、", p.Folders.Take(6))}" + (p.Folders.Count > 6 ? $" 等 {p.Folders.Count} 个" : "")
         : "";
 
-    partial void OnImportPreviewChanged(VaultImportPreview? value)
+    partial void OnImportCiphersChanged(bool value) => OnPropertyChanged(nameof(CanRestore));
+    partial void OnImportPasskeysChanged(bool value) => OnPropertyChanged(nameof(CanRestore));
+
+    partial void OnImportPreviewChanged(UnifiedImportPreview? value)
     {
         OnPropertyChanged(nameof(HasPreview));
         OnPropertyChanged(nameof(ShowPreview));
         OnPropertyChanged(nameof(CanPreviewRestore));
+        OnPropertyChanged(nameof(HasPreviewCiphers));
+        OnPropertyChanged(nameof(HasPreviewPasskeys));
         OnPropertyChanged(nameof(ShowInvalidPreview));
         OnPropertyChanged(nameof(CanRestore));
         OnPropertyChanged(nameof(PreviewTitle));
@@ -1007,11 +1032,16 @@ public partial class SettingsViewModel : PageViewModel
     /// "选完文件"之后的状态落地。**单独成方法**是为了让自动化（只 Debug，见 App.Automation.cs）
     /// 走同一条路径：系统文件选择器没法脚本化，但"选完之后的界面长什么样"必须能截图核对。
     /// </summary>
-    internal void ApplyPickedBackup(string name, byte[] data, VaultImportPreview preview)
+    internal void ApplyPickedBackup(string name, byte[] data, UnifiedImportPreview preview)
     {
         SelectedTab = 2;
-        _pendingBackup = preview.IsTamaVault ? data : null;
+        _restoreAnyImported = false;
+        RestoreSummary = null;
+        RestoreDetail = null;
+        _pendingBackup = preview.IsValid ? data : null;
         RestoreFileName = name;
+        ImportCiphers = preview.TotalCiphers > 0;
+        ImportPasskeys = preview.Passkeys > 0;
         ImportPreview = preview;
         OnPropertyChanged(nameof(CanRestore));
     }
@@ -1028,15 +1058,21 @@ public partial class SettingsViewModel : PageViewModel
         IsRestoring = true;
         try
         {
-            var outcome = await _io.RestoreAsync(_pendingBackup, RestoreFolders, SkipDuplicates);
-            _restoreAnyImported = outcome.Imported > 0;   // 在 RestoreSummary 之前落地：通知里要读它
+            var outcome = await _io.RestoreAsync(_pendingBackup, new VaultImportOptions
+            {
+                ImportCiphers = ImportCiphers,
+                ImportPasskeys = ImportPasskeys,
+                RestoreFolders = RestoreFolders,
+                SkipDuplicates = SkipDuplicates,
+            });
+            _restoreAnyImported = outcome.Imported > 0 || outcome.PasskeysImported > 0;
             RestoreSummary = outcome.Summary;
             RestoreDetail = outcome.Detail;
         }
         catch (Exception ex)
         {
             // 失败落在页面顶部的 Error 上（红字留在原地），不是一条几秒就消失的提示条
-            Fail(ex, "还原失败");
+            Fail(ex, "导入失败");
         }
         finally
         {

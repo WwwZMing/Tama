@@ -409,10 +409,21 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <Button Classes="primary" Content="扫码配对"
-                                Command="{Binding BeginTrustedDevicePairingCommand}"
-                                IsEnabled="{Binding !IsRecoveryBusy}"
-                                HorizontalAlignment="Left" />
+                        <WrapPanel>
+                            <Button Classes="primary" Content="扫码配对"
+                                    Command="{Binding BeginTrustedDevicePairingCommand}"
+                                    IsEnabled="{Binding !IsRecoveryBusy}"
+                                    Margin="0,0,8,4" />
+                            <Button Classes="secondary"
+                                    Command="{Binding ScanTrustedDeviceQrCommand}"
+                                    IsEnabled="{Binding !IsRecoveryBusy}"
+                                    Margin="0,0,8,4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Path Classes="icon strong" Data="{x:Static root:Icons.QrCode}" Width="14" Height="14" />
+                                    <TextBlock Text="识别二维码" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
 
                         <Border Classes="inset" IsVisible="{Binding IsEditingTrustedDevicePairing}">
                             <StackPanel Spacing="12">
@@ -613,12 +624,12 @@
 
                         <Border Classes="separator" Margin="0" />
 
-                        <!-- 从备份还原 -->
+                        <!-- 统一 JSON 导入与还原（Tama + Bitwarden） -->
                         <Border Classes="inset">
                             <StackPanel Spacing="10">
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="从备份还原" FontWeight="SemiBold" FontSize="14" />
-                                    <TextBlock Text="还原导出的 tama-export-*.json（包含密码条目与通行密钥私钥）。"
+                                    <TextBlock Text="统一 JSON 导入与还原" FontWeight="SemiBold" FontSize="14" />
+                                    <TextBlock Text="自动识别 Tama 备份（v1~v3）与 Bitwarden 明文 JSON，可按需勾选密码条目、文件夹与通行密钥。"
                                                Classes="muted" />
                                 </StackPanel>
 
@@ -627,7 +638,7 @@
                                             IsEnabled="{Binding !IsBusy}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Path Classes="icon strong" Data="{x:Static root:Icons.Upload}" Width="14" Height="14" />
-                                            <TextBlock Text="选择备份文件…" VerticalAlignment="Center" />
+                                            <TextBlock Text="选择 JSON 文件…" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="ghost" Content="取消" Command="{Binding ClearPreviewCommand}"
@@ -644,47 +655,61 @@
                                     <TextBlock Text="{Binding PreviewFolders}" Classes="muted" TextWrapping="Wrap"
                                                IsVisible="{Binding PreviewFolders, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
 
-                                    <CheckBox Content="还原文件夹" IsChecked="{Binding RestoreFolders}" FontSize="12.5" />
+                                    <CheckBox Content="导入密码条目" IsChecked="{Binding ImportCiphers}"
+                                              IsVisible="{Binding HasPreviewCiphers}" FontSize="12.5" />
+                                    <CheckBox Content="还原文件夹结构" IsChecked="{Binding RestoreFolders}"
+                                              IsVisible="{Binding ImportCiphers}" Margin="18,0,0,0" FontSize="12.5" />
                                     <CheckBox Content="跳过重复条目（同类型 + 同名称 + 同用户名）"
-                                              IsChecked="{Binding SkipDuplicates}" FontSize="12.5" />
+                                              IsChecked="{Binding SkipDuplicates}"
+                                              IsVisible="{Binding ImportCiphers}" Margin="18,0,0,0" FontSize="12.5" />
+                                    <CheckBox Content="导入通行密钥" IsChecked="{Binding ImportPasskeys}"
+                                              IsVisible="{Binding HasPreviewPasskeys}" FontSize="12.5" />
 
-                                    <Button Classes="primary" Content="开始还原" HorizontalAlignment="Left"
+                                    <Button Classes="primary" Content="开始导入" HorizontalAlignment="Left"
                                             Margin="0,4,0,0"
                                             Command="{Binding RestoreCommand}" IsEnabled="{Binding CanRestore}" />
                                 </StackPanel>
 
-                                <TextBlock Text="正在还原，逐条写入本地库…" Classes="muted"
+                                <TextBlock Text="正在导入，逐条写入本地库…" Classes="muted"
                                            IsVisible="{Binding IsRestoring}" />
 
                                 <Border Classes="inset" IsVisible="{Binding ShowRestoreSuccess}"
-                                        Background="{DynamicResource TamaOkSoftBrush}" Padding="12,10">
-                                    <StackPanel Spacing="5">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Path Classes="icon" Data="{x:Static root:Icons.Check}" Width="14" Height="14"
-                                                  Fill="{DynamicResource TamaOkBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding RestoreSummary}" FontWeight="SemiBold" FontSize="13"
-                                                       Foreground="{DynamicResource TamaOkBrush}" VerticalAlignment="Center" />
+                                        Background="{DynamicResource TamaOkSoftBrush}" Padding="14,11">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Path Classes="icon" Data="{x:Static root:Icons.Check}" Width="14" Height="14"
+                                                      Fill="{DynamicResource TamaOkBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding RestoreSummary}" FontWeight="SemiBold" FontSize="13.5"
+                                                           Foreground="{DynamicResource TamaOkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding RestoreDetail}" Classes="muted" TextWrapping="Wrap"
+                                                       IsVisible="{Binding RestoreDetail, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding RestoreDetail}" Classes="muted" TextWrapping="Wrap"
-                                                   IsVisible="{Binding RestoreDetail, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                                        <Button Classes="ghost" Content="完成" HorizontalAlignment="Left"
+                                        <Button Grid.Column="1" Classes="secondary" Content="完成"
+                                                Padding="12,5" MinHeight="30" FontSize="12.5"
+                                                VerticalAlignment="Center"
                                                 Command="{Binding ClearPreviewCommand}" />
-                                    </StackPanel>
+                                    </Grid>
                                 </Border>
 
-                                <Border Classes="inset" IsVisible="{Binding ShowRestoreNone}" Padding="12,10">
-                                    <StackPanel Spacing="5">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Path Classes="icon" Data="{x:Static root:Icons.Info}" Width="14" Height="14"
-                                                  VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding RestoreSummary}" FontWeight="SemiBold" FontSize="13"
-                                                       VerticalAlignment="Center" />
+                                <Border Classes="inset" IsVisible="{Binding ShowRestoreNone}" Padding="14,11">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Path Classes="icon" Data="{x:Static root:Icons.Info}" Width="14" Height="14"
+                                                      VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding RestoreSummary}" FontWeight="SemiBold" FontSize="13.5"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding RestoreDetail}" Classes="muted" TextWrapping="Wrap"
+                                                       IsVisible="{Binding RestoreDetail, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding RestoreDetail}" Classes="muted" TextWrapping="Wrap"
-                                                   IsVisible="{Binding RestoreDetail, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                                        <Button Classes="ghost" Content="完成" HorizontalAlignment="Left"
+                                        <Button Grid.Column="1" Classes="secondary" Content="完成"
+                                                Padding="12,5" MinHeight="30" FontSize="12.5"
+                                                VerticalAlignment="Center"
                                                 Command="{Binding ClearPreviewCommand}" />
-                                    </StackPanel>
+                                    </Grid>
                                 </Border>
                             </StackPanel>
                         </Border>

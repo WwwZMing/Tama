@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tama.Avalonia.ViewModels"
              xmlns:root="using:Tama.Avalonia"
+             xmlns:behaviors="using:Tama.Avalonia.Behaviors"
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Tama.Avalonia.Views.CipherDetailView"
              x:DataType="vm:CipherDetailViewModel">
@@ -38,7 +39,9 @@
                     </Border>
 
                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" Classes="h1" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="Bold"
+                                   LetterSpacing="-0.3" LineHeight="24"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Border Classes="status">
                                 <TextBlock Text="{Binding TypeLabel}" />
@@ -53,7 +56,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Classes="actions" Orientation="Horizontal" Spacing="6"
-                                VerticalAlignment="Center" Margin="12,0,0,0">
+                                VerticalAlignment="Center" Margin="8,0,0,0">
                         <Button Classes="iconbtn" Command="{Binding ToggleFavoriteCommand}"
                                 IsVisible="{Binding !IsEditing}"
                                 ToolTip.Tip="收藏 / 取消收藏" AutomationProperties.Name="收藏">
@@ -81,7 +84,7 @@
                             </StackPanel>
                         </Button>
                         <Button Classes="danger" Command="{Binding DeleteCommand}"
-                                IsVisible="{Binding !IsNew}">
+                                IsVisible="{Binding ShowDesktopDelete}">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Path Classes="icon" Data="{x:Static root:Icons.Delete}" Width="14" Height="14" />
                                 <TextBlock Text="删除" VerticalAlignment="Center" />
@@ -149,9 +152,20 @@
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13">
                                     <Path Classes="fieldicon" Data="{x:Static root:Icons.User}" Margin="0,3,12,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                    <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
                                         <TextBlock Text="用户名" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding Username}" Classes="fieldvalue" />
+                                        <TextBlock Classes="fieldvalue mono"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding Username}" />
+                                        <WrapPanel IsVisible="{Binding UsernameHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UsernameHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UsernameHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <Button Grid.Column="2" Classes="copy" VerticalAlignment="Center"
                                             Command="{Binding CopyUsernameCommand}">
@@ -166,10 +180,21 @@
 
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13">
                                     <Path Classes="fieldicon" Data="{x:Static root:Icons.Lock}" Margin="0,3,12,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                    <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
                                         <TextBlock Text="密码" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding PasswordDisplay}" Classes="fieldvalue password"
+                                        <TextBlock Classes="fieldvalue password"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding PasswordDisplay}"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        <WrapPanel IsVisible="{Binding PasswordHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding PasswordHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding PasswordHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                         <Button Classes="copy" Command="{Binding TogglePasswordVisibleCommand}"
@@ -189,9 +214,21 @@
 
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,13" IsVisible="{Binding HasUri}">
                                     <Path Classes="fieldicon" Data="{x:Static root:Icons.Globe}" Margin="0,3,12,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                                    <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
                                         <TextBlock Text="网址" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding Uri}" Classes="fieldvalue" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="fieldvalue mono"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding Uri}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <WrapPanel IsVisible="{Binding UriHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UriHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UriHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <Button Grid.Column="2" Classes="copy" VerticalAlignment="Center"
                                             Command="{Binding CopyUriCommand}">
@@ -226,9 +263,20 @@
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,10" IsVisible="{Binding HasUsername}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
                                           Data="{x:Static root:Icons.User}" Margin="0,3,10,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock Text="账号" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding Username}" Classes="fieldvalue" />
+                                        <TextBlock Classes="fieldvalue mono"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding Username}" />
+                                        <WrapPanel IsVisible="{Binding UsernameHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UsernameHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UsernameHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <Button Grid.Column="2" Classes="inlinecopy" VerticalAlignment="Center"
                                             Command="{Binding CopyUsernameCommand}">
@@ -244,11 +292,22 @@
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,10" IsVisible="{Binding IsLogin}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
                                           Data="{x:Static root:Icons.Lock}" Margin="0,3,10,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock Text="密码" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding PasswordDisplay}" Classes="fieldvalue password"
+                                        <TextBlock Classes="fieldvalue password"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding PasswordDisplay}"
                                                    LetterSpacing="0.8"
                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        <WrapPanel IsVisible="{Binding PasswordHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding PasswordHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding PasswordHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <Button Classes="inlinecopy" Padding="9,5"
@@ -275,10 +334,21 @@
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,10" IsVisible="{Binding HasUri}">
                                     <Path Grid.Column="0" Classes="icon fieldicon"
                                           Data="{x:Static root:Icons.Globe}" Margin="0,3,10,0" />
-                                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock Text="网址" Classes="fieldlabel" />
-                                        <TextBlock Text="{Binding Uri}" Classes="fieldvalue"
+                                        <TextBlock Classes="fieldvalue mono"
+                                                   behaviors:CredentialAnomalyText.Text="{Binding Uri}"
                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                        <WrapPanel IsVisible="{Binding UriHasAnomaly}">
+                                            <Border Classes="status warn" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UriHasBoundaryWhitespace}">
+                                                <TextBlock Text="含首尾空格" />
+                                            </Border>
+                                            <Border Classes="status err" Margin="0,2,6,0"
+                                                    IsVisible="{Binding UriHasFullWidth}">
+                                                <TextBlock Text="含全角/中文符号" />
+                                            </Border>
+                                        </WrapPanel>
                                     </StackPanel>
                                     <Button Grid.Column="2" Classes="inlinecopy" VerticalAlignment="Center"
                                             Command="{Binding CopyUriCommand}">
@@ -363,13 +433,33 @@
                             <StackPanel Spacing="12" IsVisible="{Binding IsLogin}">
                                 <StackPanel Spacing="5">
                                     <TextBlock Text="用户名" Classes="label" />
-                                    <TextBox Classes="field" Text="{Binding Username}" />
+                                    <TextBox Classes="field" Text="{Binding Username}"
+                                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+                                    <Border Classes="inset" Padding="10,7" IsVisible="{Binding UsernameHasAnomaly}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <TextBlock Grid.Column="0" Classes="mono" FontSize="12.5"
+                                                       VerticalAlignment="Center"
+                                                       behaviors:CredentialAnomalyText.Text="{Binding Username}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Button Classes="fixpill warn" Content="去空格"
+                                                        ToolTip.Tip="去除首尾空白字符"
+                                                        Command="{Binding TrimUsernameCommand}"
+                                                        IsVisible="{Binding UsernameHasBoundaryWhitespace}" />
+                                                <Button Classes="fixpill err" Content="转半角"
+                                                        ToolTip.Tip="将全角字符和中文标点转为半角"
+                                                        Command="{Binding ConvertUsernameToHalfWidthCommand}"
+                                                        IsVisible="{Binding UsernameHasFullWidth}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
 
                                 <StackPanel Spacing="5">
                                     <TextBlock Text="密码" Classes="label" />
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                         <TextBox Classes="field" Text="{Binding Password}"
+                                                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
                                                  PasswordChar="{Binding EditorPasswordChar}" />
                                         <Button Grid.Column="1" Classes="secondary" Padding="10,6"
                                                 Command="{Binding TogglePasswordVisibleCommand}"
@@ -379,18 +469,71 @@
                                         <Button Grid.Column="2" Classes="secondary" Content="生成"
                                                 Command="{Binding GeneratePasswordCommand}" />
                                     </Grid>
+                                    <Border Classes="inset" Padding="10,7" IsVisible="{Binding PasswordHasAnomaly}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <Panel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Classes="mono" FontSize="12.5"
+                                                           IsVisible="{Binding ShowPasswordAnomalyPreview}"
+                                                           behaviors:CredentialAnomalyText.Text="{Binding Password}" />
+                                                <TextBlock Text="检测到异常字符（点眼睛可查看高亮位置）"
+                                                           Classes="muted" FontSize="12"
+                                                           IsVisible="{Binding !IsPasswordVisible}" />
+                                            </Panel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Button Classes="fixpill warn" Content="去空格"
+                                                        ToolTip.Tip="去除首尾空白字符"
+                                                        Command="{Binding TrimPasswordCommand}"
+                                                        IsVisible="{Binding PasswordHasBoundaryWhitespace}" />
+                                                <Button Classes="fixpill err" Content="转半角"
+                                                        ToolTip.Tip="将全角字符和中文标点转为半角"
+                                                        Command="{Binding ConvertPasswordToHalfWidthCommand}"
+                                                        IsVisible="{Binding PasswordHasFullWidth}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
                                     <TextBlock Text="{Binding StrengthLabel}" Classes="muted"
                                                IsVisible="{Binding StrengthLabel, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="5">
                                     <TextBlock Text="TOTP 密钥（otpauth:// 或 Base32）" Classes="label" />
-                                    <TextBox Classes="field" Text="{Binding TotpSecret}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <TextBox Classes="field" Text="{Binding TotpSecret}"
+                                                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+                                        <Button Grid.Column="1" Classes="secondary" Padding="11,6"
+                                                Command="{Binding ScanTotpQrCommand}"
+                                                ToolTip.Tip="直接识别屏幕、剪贴板、图片或摄像头中的 TOTP 二维码">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <Path Classes="icon strong" Data="{x:Static root:Icons.QrCode}" Width="14" Height="14" />
+                                                <TextBlock Text="识别二维码" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                 </StackPanel>
 
                                 <StackPanel Spacing="5">
                                     <TextBlock Text="网址" Classes="label" />
-                                    <TextBox Classes="field" Text="{Binding Uri}" />
+                                    <TextBox Classes="field" Text="{Binding Uri}"
+                                             FontFamily="Cascadia Mono,Consolas,Menlo,monospace" />
+                                    <Border Classes="inset" Padding="10,7" IsVisible="{Binding UriHasAnomaly}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <TextBlock Grid.Column="0" Classes="mono" FontSize="12.5"
+                                                       VerticalAlignment="Center"
+                                                       behaviors:CredentialAnomalyText.Text="{Binding Uri}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Button Classes="fixpill warn" Content="去空格"
+                                                        ToolTip.Tip="去除首尾空白字符"
+                                                        Command="{Binding TrimUriCommand}"
+                                                        IsVisible="{Binding UriHasBoundaryWhitespace}" />
+                                                <Button Classes="fixpill err" Content="转半角"
+                                                        ToolTip.Tip="将全角字符和中文标点转为半角"
+                                                        Command="{Binding ConvertUriToHalfWidthCommand}"
+                                                        IsVisible="{Binding UriHasFullWidth}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </StackPanel>
 

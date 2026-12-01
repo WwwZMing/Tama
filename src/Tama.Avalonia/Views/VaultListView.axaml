@@ -117,7 +117,7 @@
                         <ItemsPanelTemplate>
                             <!-- 精确高度虚拟化面板：折叠行 O(1) 锁死 62dp，彻底根治内置 VirtualizingStackPanel
                                  用“已渲染行均高”估算导致手风琴展开/滚出视野时整屏瞬移的 bug。 -->
-                            <controls:VaultVirtualizingPanel />
+                            <controls:VaultVirtualizingPanel VerticalAlignment="Top" />
                         </ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>

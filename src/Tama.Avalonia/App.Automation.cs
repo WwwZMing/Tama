@@ -302,11 +302,11 @@ internal static class SnapshotAutomation
             {
                 var bytes = File.ReadAllBytes(restorePath);
                 var importer = App.HostEnvironment!.Session.Services.GetRequiredService<IVaultImportApi>();
-                var backupPreview = importer.Preview(bytes);
+                var backupPreview = importer.PreviewUnified(bytes);
                 restoreSettings.ApplyPickedBackup(Path.GetFileName(restorePath), bytes, backupPreview);
                 Serilog.Log.Information(
-                    "Snapshot: backup picked — isTama={IsTama}, total={Total}, HasPreview={HasPreview}, CanRestore={CanRestore}",
-                    backupPreview.IsTamaVault, backupPreview.Total, restoreSettings.HasPreview, restoreSettings.CanRestore);
+                    "Snapshot: backup picked — format={Format}, total={Total}, HasPreview={HasPreview}, CanRestore={CanRestore}",
+                    backupPreview.Format, backupPreview.TotalCiphers, restoreSettings.HasPreview, restoreSettings.CanRestore);
                 await Task.Delay(500);
 
                 if (Environment.GetEnvironmentVariable("TAMA_UI_SNAPSHOT_RESTORE_RUN") == "1")
@@ -359,6 +359,14 @@ internal static class SnapshotAutomation
             {
                 vault.ManageFoldersCommand.Execute(null);
                 await Task.Delay(900);
+            }
+            else if (dialog == "qr")
+            {
+                var dialogs = App.HostEnvironment!.Host.Services.GetRequiredService<DialogService>();
+                _ = dialogs.ScanQrCodeAsync(
+                    "识别二维码",
+                    "直接识别屏幕上的二维码，或使用剪贴板截图、图片文件与摄像头。");
+                await Task.Delay(600);
             }
 
             // TAMA_UI_SNAPSHOT_SWIPE=1 / -1：直接走一次滑动切页（验证手势背后的导航逻辑与 tab 高亮，
