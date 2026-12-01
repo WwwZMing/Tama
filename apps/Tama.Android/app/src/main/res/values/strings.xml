@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_search_short">搜索保险库</string>
+    <string name="shortcut_search_long">打开 Tama 并搜索凭据</string>
+    <string name="shortcut_generator_short">密码生成器</string>
+    <string name="shortcut_generator_long">快速生成高强度密码</string>
+    <string name="shortcut_lock_short">立即锁定</string>
+    <string name="shortcut_lock_long">立即锁定 Tama 保险库</string>
+</resources>
