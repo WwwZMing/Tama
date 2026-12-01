@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Tama.Core.Interfaces;
 using Tama.Core.Models;
@@ -176,9 +175,7 @@ public sealed class NativePasskeyEngine
     /// <summary>列出本机全部可用通行密钥并转为系统元数据同步项。</summary>
     public async Task<List<PasskeySyncItem>> ListSyncItemsAsync()
     {
-        var records = await _dbVault.PasskeyCredentials.AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
-            .ToListAsync();
+        var records = await _dbVault.GetAllPasskeysAsync(descending: true);
 
         var items = new List<PasskeySyncItem>(records.Count);
         foreach (var r in records)
@@ -239,8 +236,8 @@ public sealed class NativePasskeyEngine
                 .ToHashSet(StringComparer.Ordinal);
             if (excludeSet.Count > 0)
             {
-                var exists = await _dbVault.PasskeyCredentials.AsNoTracking()
-                    .AnyAsync(p => p.RpId == req.RpId && excludeSet.Contains(p.CredentialId));
+                var rpCreds = await _dbVault.GetPasskeysByRpIdAsync(req.RpId);
+                var exists = rpCreds.Any(p => excludeSet.Contains(p.CredentialId));
                 if (exists)
                 {
                     throw new NativePasskeyEngineException(
@@ -334,7 +331,7 @@ public sealed class NativePasskeyEngine
         if (string.IsNullOrWhiteSpace(rpId))
             return [];
 
-        List<PasskeyCredentialRecord> allForRp;
+        var allForRp = await _dbVault.GetPasskeysByRpIdAsync(rpId, ignoreCase: true);
         if (allowCredentialIds is { Count: > 0 })
         {
             var allowSet = allowCredentialIds
@@ -342,23 +339,10 @@ public sealed class NativePasskeyEngine
                 .Select(PasskeyService.Base64Url)
                 .ToHashSet(StringComparer.Ordinal);
             if (allowSet.Count > 0)
-            {
-                allForRp = await _dbVault.PasskeyCredentials.AsNoTracking()
-                    .OrderByDescending(p => p.CreatedAt)
-                    .ToListAsync();
-                return allForRp
-                    .Where(p => string.Equals(p.RpId, rpId, StringComparison.OrdinalIgnoreCase)
-                                && allowSet.Contains(p.CredentialId))
-                    .ToList();
-            }
+                return allForRp.Where(p => allowSet.Contains(p.CredentialId)).ToList();
         }
 
-        allForRp = await _dbVault.PasskeyCredentials.AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
-            .ToListAsync();
-        return allForRp
-            .Where(p => string.Equals(p.RpId, rpId, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        return allForRp;
     }
 
     /// <summary>在执行系统验证前先查出匹配的凭据（用于把用户名展示给系统验证窗，无匹配时立刻返回未找到）。</summary>
@@ -381,27 +365,20 @@ public sealed class NativePasskeyEngine
                 .ToList();
         }
 
+        var forRp = await _dbVault.GetPasskeysByRpIdAsync(req.RpId);
+
         if (!string.IsNullOrWhiteSpace(selectedCredentialId))
         {
             if (allowSet is { Count: > 0 } && !allowSet.Contains(selectedCredentialId, StringComparer.Ordinal))
                 return null;
 
-            return await _dbVault.PasskeyCredentials
-                .FirstOrDefaultAsync(p => p.RpId == req.RpId && p.CredentialId == selectedCredentialId);
+            return forRp.FirstOrDefault(p => p.CredentialId == selectedCredentialId);
         }
 
         if (allowSet is { Count: > 0 })
-        {
-            return await _dbVault.PasskeyCredentials
-                .Where(p => p.RpId == req.RpId && allowSet.Contains(p.CredentialId))
-                .OrderByDescending(p => p.CreatedAt)
-                .FirstOrDefaultAsync();
-        }
+            return forRp.FirstOrDefault(p => allowSet.Contains(p.CredentialId));
 
-        return await _dbVault.PasskeyCredentials
-            .Where(p => p.RpId == req.RpId)
-            .OrderByDescending(p => p.CreatedAt)
-            .FirstOrDefaultAsync();
+        return forRp.FirstOrDefault();
     }
 
     /// <summary>
@@ -425,7 +402,7 @@ public sealed class NativePasskeyEngine
         if (record.Counter > 0)
         {
             record.Counter++;
-            await _dbVault.SaveChangesAsync();
+            await _dbVault.UpdatePasskeyCounterAsync(record.Id, record.Counter);
             _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         }
 

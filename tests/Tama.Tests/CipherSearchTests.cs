@@ -2,7 +2,6 @@ using Tama.Core.Contracts;
 using Tama.Data.Database;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -17,9 +16,8 @@ public class CipherSearchTests : IDisposable
     {
         _conn = new SqliteConnection("DataSource=:memory:");
         _conn.Open();
-        var options = new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_conn).Options;
-        _db = new TamaDbContext(options);
-        _db.Database.EnsureCreated();
+        _db = new TamaDbContext(_conn);
+        _db.EnsureCreated();
     }
 
     [Fact]
@@ -27,7 +25,7 @@ public class CipherSearchTests : IDisposable
     {
         for (int i = 0; i < 3; i++)
         {
-            _db.Ciphers.Add(new Tama.Core.Models.Cipher
+            await _db.UpsertCipherAsync(new Tama.Core.Models.Cipher
             {
                 Id = Guid.NewGuid(),
                 Type = Tama.Core.Models.CipherType.Login,
@@ -36,7 +34,7 @@ public class CipherSearchTests : IDisposable
             });
         }
         // 一条已软删除的
-        _db.Ciphers.Add(new Tama.Core.Models.Cipher
+        await _db.UpsertCipherAsync(new Tama.Core.Models.Cipher
         {
             Id = Guid.NewGuid(),
             Type = Tama.Core.Models.CipherType.Login,
@@ -44,7 +42,6 @@ public class CipherSearchTests : IDisposable
             DeletedAt = DateTime.UtcNow,
             Login = new Tama.Core.Models.CipherLogin { Uris = new() },
         });
-        await _db.SaveChangesAsync();
 
         var svc = new CipherService(_db, null!, null!);
         var r = await svc.Search(new CipherSearchRequest());
@@ -57,7 +54,7 @@ public class CipherSearchTests : IDisposable
     public async Task CipherSearch_Omits_Plaintext_Password_And_Notes_While_Get_Returns_Them()
     {
         var id = Guid.NewGuid();
-        _db.Ciphers.Add(new Tama.Core.Models.Cipher
+        await _db.UpsertCipherAsync(new Tama.Core.Models.Cipher
         {
             Id = id,
             Type = Tama.Core.Models.CipherType.Login,
@@ -71,7 +68,6 @@ public class CipherSearchTests : IDisposable
                 Uris = new() { "https://github.com" },
             },
         });
-        await _db.SaveChangesAsync();
 
         var svc = new CipherService(_db, null!, null!);
 

@@ -6,7 +6,6 @@ using Tama.Core.Interfaces;
 using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Bitwarden;
-using Microsoft.EntityFrameworkCore;
 
 namespace Tama.Services.Watchtower;
 
@@ -35,30 +34,27 @@ public class WatchtowerService : IWatchtowerApi
     public async Task<WatchtowerReportResponse> Report(string? accountId = null)
     {
         var account = !string.IsNullOrEmpty(accountId)
-            ? await _db.Accounts.FindAsync(accountId)
-            : await _db.Accounts.FirstOrDefaultAsync(a => a.Type == "bitwarden");
+            ? await _db.FindAccountAsync(accountId)
+            : await _db.FindFirstAccountByTypeAsync("bitwarden");
 
         var cacheKey = account?.Id ?? LocalCacheKey;
 
         // 命中有效缓存直接返回（缓存存 JSON，反序列化回契约记录）
-        var cached = await _db.WatchtowerReports.FindAsync(cacheKey);
+        var cached = await _db.FindWatchtowerReportAsync(cacheKey);
         if (cached != null && DateTime.UtcNow - cached.GeneratedAt < CacheTtl)
-            return JsonSerializer.Deserialize<WatchtowerReportResponse>(cached.ReportJson, JsonRpc.Options) ?? EmptyReport();
+            return JsonSerializer.Deserialize(cached.ReportJson, TamaServicesJsonContext.Default.WatchtowerReportResponse) ?? EmptyReport();
 
         // 分析范围：本地 Ciphers 表（明文存储）∪ Bitwarden SyncCache（按 Id 去重，本地优先）
-        // 本地实体即 Tama.Core.Models.Cipher，可直接交给 AnalyzeAsync
-        var localCiphers = await _dbVault.Ciphers.AsNoTracking()
-            .Where(c => c.DeletedAt == null)
-            .ToListAsync();
+        var localCiphers = await _dbVault.GetAllCiphersAsync(excludeDeleted: true);
         var modelCiphers = localCiphers.ToList();
 
         SyncCache? cache = null;
         if (account != null)
         {
-            cache = await _db.SyncCaches.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == account.Id);
+            cache = await _db.FindSyncCacheByAccountIdAsync(account.Id);
             if (cache != null)
             {
-                var remoteCiphers = JsonSerializer.Deserialize<List<BitwardenCipherResponse>>(cache.CiphersJson) ?? new();
+                var remoteCiphers = JsonSerializer.Deserialize(cache.CiphersJson, TamaCompactJsonContext.Default.ListBitwardenCipherResponse) ?? new();
                 var localIds = new HashSet<Guid>(localCiphers.Select(c => c.Id));
                 modelCiphers.AddRange(remoteCiphers
                     .Where(c => !Guid.TryParse(c.Id, out var gid) || !localIds.Contains(gid))
@@ -82,20 +78,15 @@ public class WatchtowerService : IWatchtowerApi
             return EmptyReport();
 
         var response = await AnalyzeAsync(modelCiphers);
-        var reportJson = JsonSerializer.Serialize(response, JsonRpc.Options);
+        var reportJson = JsonSerializer.Serialize(response, TamaServicesJsonContext.Default.WatchtowerReportResponse);
 
         // upsert 缓存
-        if (cached == null)
+        await _db.UpsertWatchtowerReportAsync(new WatchtowerReportCache
         {
-            cached = new WatchtowerReportCache { AccountId = cacheKey, ReportJson = reportJson, GeneratedAt = DateTime.UtcNow };
-            _db.WatchtowerReports.Add(cached);
-        }
-        else
-        {
-            cached.ReportJson = reportJson;
-            cached.GeneratedAt = DateTime.UtcNow;
-        }
-        await _db.SaveChangesAsync();
+            AccountId = cacheKey,
+            ReportJson = reportJson,
+            GeneratedAt = DateTime.UtcNow,
+        });
 
         return response;
     }

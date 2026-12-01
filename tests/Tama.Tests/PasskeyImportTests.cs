@@ -9,7 +9,6 @@ using Tama.Data.Database;
 using Tama.Services.Passkey;
 using Tama.Services.WebAuthn;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -46,10 +45,10 @@ public class PasskeyImportTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
         _keyService.SetKey(DbKey);
     }
@@ -125,7 +124,7 @@ public class PasskeyImportTests : IDisposable
         Assert.Equal(1, result.Imported);
         Assert.Equal(0, result.Failed);
 
-        var record = await _vault.PasskeyCredentials.AsNoTracking().SingleAsync();
+        var record = Assert.Single(await _vault.GetAllPasskeysAsync());
         // rawId 的 base64url —— 不是那个 GUID 字符串本身
         Assert.Equal(B64Url(GuidBytes(guid)), record.CredentialId);
         Assert.NotEqual(guid, record.CredentialId);
@@ -151,7 +150,7 @@ public class PasskeyImportTests : IDisposable
         var result = await Service().ImportFromBitwardenJson(file);
 
         Assert.Equal(1, result.Imported);
-        var record = await _vault.PasskeyCredentials.AsNoTracking().SingleAsync();
+        var record = Assert.Single(await _vault.GetAllPasskeysAsync());
         Assert.Equal(B64Url(raw), record.CredentialId);
     }
 
@@ -168,7 +167,7 @@ public class PasskeyImportTests : IDisposable
         Assert.Equal(1, first.Imported);
         Assert.Equal(0, second.Imported);
         Assert.Equal(1, second.Skipped);
-        Assert.Equal(1, await _vault.PasskeyCredentials.CountAsync());
+        Assert.Single(await _vault.GetAllPasskeysAsync());
     }
 
     [Fact]
@@ -188,7 +187,7 @@ public class PasskeyImportTests : IDisposable
         Assert.Equal(1, result.Imported);
         Assert.Equal(1, result.Failed);
         Assert.Contains("broken.example", result.Warnings[0]);
-        Assert.Equal("good.example", (await _vault.PasskeyCredentials.AsNoTracking().SingleAsync()).RpId);
+        Assert.Equal("good.example", Assert.Single(await _vault.GetAllPasskeysAsync()).RpId);
     }
 
     [Fact]
@@ -220,7 +219,7 @@ public class PasskeyImportTests : IDisposable
 
         await Service().ImportFromBitwardenJson(file);
 
-        Assert.Equal(5, (await _vault.PasskeyCredentials.AsNoTracking().SingleAsync()).Counter);
+        Assert.Equal(5, Assert.Single(await _vault.GetAllPasskeysAsync()).Counter);
     }
 
     // ──────────────────── 导入后真的能断言（本轮的核心保证） ────────────────────
@@ -294,7 +293,7 @@ public class PasskeyImportTests : IDisposable
         }
 
         // 断言后 counter 仍为 0，没有把同步型凭据写成一个像被克隆过的计数器
-        Assert.Equal(0, (await _vault.PasskeyCredentials.AsNoTracking().SingleAsync()).Counter);
+        Assert.Equal(0, Assert.Single(await _vault.GetAllPasskeysAsync()).Counter);
     }
 
     [Fact]
@@ -304,7 +303,7 @@ public class PasskeyImportTests : IDisposable
         var file = Export(LoginItem("Bank", "item-8", "me", pkcs8, GuidCredentialId(), "bank.example", counter: 5));
         var passkeys = Service();
         await passkeys.ImportFromBitwardenJson(file);
-        var credentialId = (await _vault.PasskeyCredentials.AsNoTracking().SingleAsync()).CredentialId;
+        var credentialId = Assert.Single(await _vault.GetAllPasskeysAsync()).CredentialId;
 
         var webauthn = WebAuthn(passkeys);
         for (var expected = 6; expected <= 7; expected++)
@@ -316,7 +315,7 @@ public class PasskeyImportTests : IDisposable
                 Origin = "https://bank.example",
                 CredentialId = credentialId,
             });
-            Assert.Equal(expected, (await _vault.PasskeyCredentials.AsNoTracking().SingleAsync()).Counter);
+            Assert.Equal(expected, Assert.Single(await _vault.GetAllPasskeysAsync()).Counter);
         }
     }
 
@@ -383,7 +382,7 @@ public class PasskeyImportTests : IDisposable
         var result = await passkeys.AdoptSyncedPasskeys(B64Url(GuidBytes(guid2)));
 
         Assert.Equal(1, result.Imported);
-        var local = Assert.Single(await _vault.PasskeyCredentials.AsNoTracking().ToListAsync());
+        var local = Assert.Single(await _vault.GetAllPasskeysAsync());
         Assert.Equal(B64Url(GuidBytes(guid2)), local.CredentialId);
     }
 
@@ -417,22 +416,21 @@ public class PasskeyImportTests : IDisposable
     private void SeedSyncedVault(byte[] pkcs8, string guid, string rpId, string userName, string rpName,
         string? rawKeyValue = null)
     {
-        _auth.Accounts.Add(new AccountData
+        _auth.UpsertAccountAsync(new AccountData
         {
             Id = "acc-1",
             Email = "me@example.com",
             Type = "bitwarden",
             EncryptionKey = "user-key",
-        });
-        _auth.SyncCaches.Add(new SyncCache { Id = "default", AccountId = "acc-1", CiphersJson = "[]" });
-        _auth.SaveChanges();
+        }).GetAwaiter().GetResult();
+        _auth.UpsertSyncCacheAsync(new SyncCache { Id = "default", AccountId = "acc-1", CiphersJson = "[]" }).GetAwaiter().GetResult();
         AddSyncedCredential(pkcs8, guid, rpId, userName, rpName, rawKeyValue);
     }
 
     private void AddSyncedCredential(byte[] pkcs8, string guid, string rpId, string userName, string rpName,
         string? rawKeyValue = null)
     {
-        var cache = _auth.SyncCaches.Single();
+        var cache = _auth.FindSyncCacheByAccountIdAsync("acc-1").GetAwaiter().GetResult()!;
         var ciphers = JsonSerializer.Deserialize<List<BitwardenCipherResponse>>(cache.CiphersJson) ?? new();
         ciphers.Add(new BitwardenCipherResponse
         {
@@ -455,7 +453,7 @@ public class PasskeyImportTests : IDisposable
             },
         });
         cache.CiphersJson = JsonSerializer.Serialize(ciphers);
-        _auth.SaveChanges();
+        _auth.UpsertSyncCacheAsync(cache).GetAwaiter().GetResult();
     }
 
     public void Dispose()

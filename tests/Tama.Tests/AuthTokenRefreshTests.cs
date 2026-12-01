@@ -6,7 +6,6 @@ using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Sync;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -44,10 +43,10 @@ public class AuthTokenRefreshTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
         _keyService.SetKey(DbKey);
 
         var account = new AccountData
@@ -63,8 +62,7 @@ public class AuthTokenRefreshTests : IDisposable
             DerivedMacKey = Convert.ToBase64String(new byte[32]),
         };
         account.EncryptSensitiveFields(DbKey);   // 真实路径就是这么存的
-        _auth.Accounts.Add(account);
-        _auth.SaveChanges();
+        _auth.UpsertAccountAsync(account).GetAwaiter().GetResult();
 
         var accounts = new BitwardenAccountService(_auth, _keyService, _client);
         _authService = new AuthService(null!, _client, _auth, _vault, _keyService, accounts, null!,
@@ -116,8 +114,9 @@ public class AuthTokenRefreshTests : IDisposable
 
         await _authService.SyncNow(AccountId);
 
-        var row = await _auth.Accounts.AsNoTracking().SingleAsync(a => a.Id == AccountId);
-        Assert.StartsWith("enc:", row.AccessToken);          // 绝不落明文（AccountSecretsTests 同款红线）
+        var row = await _auth.FindAccountAsync(AccountId);
+        Assert.NotNull(row);
+        Assert.StartsWith("enc:", row!.AccessToken);          // 绝不落明文（AccountSecretsTests 同款红线）
         Assert.StartsWith("enc:", row.RefreshToken);
 
         var decoded = new AccountData { AccessToken = row.AccessToken, RefreshToken = row.RefreshToken };

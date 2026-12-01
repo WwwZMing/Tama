@@ -5,7 +5,6 @@ using Tama.Core.Formats;
 using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Vault;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 namespace Tama.Services.Import;
@@ -98,10 +97,9 @@ public class VaultImportService : IVaultImportApi
         var folderMap = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var foldersCreated = 0;
 
-        if (options.RestoreFolders)
+        if (options.ImportCiphers && options.RestoreFolders)
         {
-            // IsPendingDelete 是 C# 计算属性，翻不成 SQL —— 必须先 ToList 再在内存里滤
-            var existing = await _dbVault.Folders.AsNoTracking().ToListAsync();
+            var existing = await _dbVault.GetAllFoldersAsync();
             foreach (var f in existing.Where(f => !f.IsPendingDelete))
                 folderMap.TryAdd(f.Name, f.Id);
 
@@ -130,92 +128,92 @@ public class VaultImportService : IVaultImportApi
 
         // === 去重集合：同类型 + 同名称 + 同用户名 ===
         var existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (options.SkipDuplicates)
+        if (options.ImportCiphers && options.SkipDuplicates)
         {
-            var existing = await _dbVault.Ciphers.AsNoTracking()
-                .Where(c => c.DeletedAt == null)
-                .Select(c => new { c.Type, c.Name, Username = c.Login != null ? c.Login.Username : null })
-                .ToListAsync();
+            var existing = await _dbVault.GetAllCiphersAsync(excludeDeleted: true);
             foreach (var e in existing)
-                existingKeys.Add(DuplicateKey(e.Type, e.Name, e.Username));
+                existingKeys.Add(DuplicateKey(e.Type, e.Name, e.Login?.Username));
         }
 
         var imported = 0;
         var skipped = 0;
 
-        foreach (var item in items)
+        if (options.ImportCiphers)
         {
-            var type = ResolveType(item);
-            var login = ResolveLogin(item);
-
-            if (options.SkipDuplicates &&
-                existingKeys.Contains(DuplicateKey(type, item.Name, login?.Username)))
+            foreach (var item in items)
             {
-                skipped++;
-                continue;
+                var type = ResolveType(item);
+                var login = ResolveLogin(item);
+
+                if (options.SkipDuplicates &&
+                    existingKeys.Contains(DuplicateKey(type, item.Name, login?.Username)))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                Guid? folderId = null;
+                if (options.RestoreFolders &&
+                    !string.IsNullOrWhiteSpace(item.Folder) &&
+                    folderMap.TryGetValue(item.Folder!, out var fid))
+                {
+                    folderId = fid;
+                }
+
+                await _cipher.Create(new CreateCipherRequest
+                {
+                    Type = (int)type,
+                    Name = item.Name ?? "",
+                    Notes = item.Notes,
+                    Favorite = item.Favorite,
+                    CreatedAt = item.CreatedAt,
+                    UpdatedAt = item.UpdatedAt,
+                    FolderId = folderId?.ToString(),
+                    Login = login != null ? new CipherLoginRequest
+                    {
+                        Username = login.Username,
+                        Password = login.Password,
+                        Totp = login.Totp,
+                        Uris = login.Uris,
+                    } : null,
+                    Card = item.Card != null ? new CipherCardRequest
+                    {
+                        CardholderName = item.Card.CardholderName,
+                        Number = item.Card.Number,
+                        Brand = item.Card.Brand,
+                        ExpMonth = item.Card.ExpMonth,
+                        ExpYear = item.Card.ExpYear,
+                        Code = item.Card.Code,
+                    } : null,
+                    Identity = item.Identity != null ? new CipherIdentityRequest
+                    {
+                        FirstName = item.Identity.FirstName,
+                        LastName = item.Identity.LastName,
+                        Email = item.Identity.Email,
+                        Phone = item.Identity.Phone,
+                        Address = item.Identity.Address,
+                        Ssn = item.Identity.Ssn,
+                        Username = item.Identity.Username,
+                    } : null,
+                    Tags = item.Tags,
+                    Fields = item.Fields?.Select(f => new CipherFieldRequest
+                    {
+                        Name = f.Name ?? "",
+                        Value = f.Value,
+                        Type = f.Type,
+                        Hidden = f.Hidden,
+                    }).ToList(),
+                });
+
+                // 同一份文件里出现两条完全一样的条目时，后一条也要被自己的前一条挡住
+                existingKeys.Add(DuplicateKey(type, item.Name, login?.Username));
+                imported++;
             }
-
-            Guid? folderId = null;
-            if (options.RestoreFolders &&
-                !string.IsNullOrWhiteSpace(item.Folder) &&
-                folderMap.TryGetValue(item.Folder!, out var fid))
-            {
-                folderId = fid;
-            }
-
-            await _cipher.Create(new CreateCipherRequest
-            {
-                Type = (int)type,
-                Name = item.Name ?? "",
-                Notes = item.Notes,
-                Favorite = item.Favorite,
-                CreatedAt = item.CreatedAt,
-                UpdatedAt = item.UpdatedAt,
-                FolderId = folderId?.ToString(),
-                Login = login != null ? new CipherLoginRequest
-                {
-                    Username = login.Username,
-                    Password = login.Password,
-                    Totp = login.Totp,
-                    Uris = login.Uris,
-                } : null,
-                Card = item.Card != null ? new CipherCardRequest
-                {
-                    CardholderName = item.Card.CardholderName,
-                    Number = item.Card.Number,
-                    Brand = item.Card.Brand,
-                    ExpMonth = item.Card.ExpMonth,
-                    ExpYear = item.Card.ExpYear,
-                    Code = item.Card.Code,
-                } : null,
-                Identity = item.Identity != null ? new CipherIdentityRequest
-                {
-                    FirstName = item.Identity.FirstName,
-                    LastName = item.Identity.LastName,
-                    Email = item.Identity.Email,
-                    Phone = item.Identity.Phone,
-                    Address = item.Identity.Address,
-                    Ssn = item.Identity.Ssn,
-                    Username = item.Identity.Username,
-                } : null,
-                Tags = item.Tags,
-                Fields = item.Fields?.Select(f => new CipherFieldRequest
-                {
-                    Name = f.Name ?? "",
-                    Value = f.Value,
-                    Type = f.Type,
-                    Hidden = f.Hidden,
-                }).ToList(),
-            });
-
-            // 同一份文件里出现两条完全一样的条目时，后一条也要被自己的前一条挡住
-            existingKeys.Add(DuplicateKey(type, item.Name, login?.Username));
-            imported++;
         }
 
-        // === 通行密钥（v3）：与条目同一次操作里还原，别让人再去找第二个入口 ===
+        // === 通行密钥（v3）：与条目同一次操作里还原，支持按需勾选 ===
         var passkeysImported = 0;
-        if (root.Passkeys is { Count: > 0 } backupPasskeys)
+        if (options.ImportPasskeys && root.Passkeys is { Count: > 0 } backupPasskeys)
         {
             if (_passkeys is null)
             {
@@ -244,6 +242,326 @@ public class VaultImportService : IVaultImportApi
         return new VaultImportResponse(imported, skipped, foldersCreated, warnings, passkeysImported);
     }
 
+    // ═══════════════════════ 统一 JSON 预览与选择性导入（Tama + Bitwarden） ═══════════════════════
+
+    /// <summary>
+    /// 统一 JSON 预览（NativeAOT 零反射）：
+    /// 自动识别 Tama JSON 备份（tama-json v1~v3）与 Bitwarden 明文 JSON 导出。
+    /// </summary>
+    public UnifiedImportPreview PreviewUnified(byte[] file)
+    {
+        if (file == null || file.Length == 0)
+            return UnifiedImportPreview.Failed("文件为空");
+
+        // 1. 优先尝试 Tama 备份格式
+        var tamaPreview = Preview(file);
+        if (tamaPreview.IsTamaVault)
+        {
+            return new UnifiedImportPreview(
+                Format: "tama-json",
+                FormatLabel: $"Tama 备份 (v{tamaPreview.Version})",
+                Version: tamaPreview.Version,
+                Error: null,
+                TotalCiphers: tamaPreview.Total,
+                Types: tamaPreview.Types,
+                Folders: tamaPreview.Folders,
+                Passkeys: tamaPreview.Passkeys,
+                ExportedAt: tamaPreview.ExportedAt);
+        }
+
+        // 2. 识别 Bitwarden 明文 JSON 导出（encrypted: false + items[]）
+        try
+        {
+            using var doc = JsonDocument.Parse(file);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return UnifiedImportPreview.Failed("JSON 根节点必须是对象");
+
+            if (root.TryGetProperty("encrypted", out var encProp) && encProp.ValueKind == JsonValueKind.True)
+                return UnifiedImportPreview.Failed("该 Bitwarden 导出文件已加密，请重新导出「未加密 JSON」后再导入");
+
+            if (!root.TryGetProperty("items", out var itemsProp) || itemsProp.ValueKind != JsonValueKind.Array)
+                return UnifiedImportPreview.Failed(tamaPreview.Error ?? "无法识别的 JSON 格式（支持 Tama 备份或 Bitwarden 明文 JSON）");
+
+            var folders = new List<string>();
+            if (root.TryGetProperty("folders", out var foldersProp) && foldersProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var f in foldersProp.EnumerateArray())
+                {
+                    if (f.ValueKind == JsonValueKind.Object &&
+                        f.TryGetProperty("name", out var np) &&
+                        np.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(np.GetString()))
+                    {
+                        folders.Add(np.GetString()!);
+                    }
+                }
+            }
+
+            var typeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var totalCiphers = 0;
+            var passkeys = 0;
+
+            foreach (var item in itemsProp.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                totalCiphers++;
+                var typeInt = item.TryGetProperty("type", out var tp) && tp.ValueKind == JsonValueKind.Number
+                    ? tp.GetInt32()
+                    : 1;
+                var label = TypeLabel(typeInt is >= 1 and <= 4 ? (CipherType)typeInt : CipherType.SecureNote);
+                if (typeInt is < 1 or > 4) label = "其它";
+                typeCounts[label] = typeCounts.GetValueOrDefault(label) + 1;
+
+                if (item.TryGetProperty("login", out var login) &&
+                    login.ValueKind == JsonValueKind.Object &&
+                    login.TryGetProperty("fido2Credentials", out var fido) &&
+                    fido.ValueKind == JsonValueKind.Array)
+                {
+                    passkeys += fido.GetArrayLength();
+                }
+            }
+
+            var typeList = typeCounts
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => new VaultImportTypeCount(kv.Key, kv.Value))
+                .ToList();
+
+            return new UnifiedImportPreview(
+                Format: "bitwarden-json",
+                FormatLabel: "Bitwarden 明文 JSON",
+                Version: 1,
+                Error: null,
+                TotalCiphers: totalCiphers,
+                Types: typeList,
+                Folders: folders.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
+                Passkeys: passkeys);
+        }
+        catch (JsonException ex)
+        {
+            return UnifiedImportPreview.Failed("不是有效的 JSON 文件：" + ex.Message);
+        }
+    }
+
+    public async Task<VaultImportResponse> ImportUnified(byte[] file, VaultImportOptions? options = null)
+    {
+        options ??= new VaultImportOptions();
+
+        var preview = PreviewUnified(file);
+        if (!preview.IsValid)
+            throw new TamaException(preview.Error ?? "无法解析备份文件");
+
+        if (preview.Format == "tama-json")
+            return await Import(file, options);
+
+        // Bitwarden 明文 JSON 选择性导入（纯 JsonDocument，AOT 零反射）
+        var warnings = new List<string>();
+        var imported = 0;
+        var skipped = 0;
+        var foldersCreated = 0;
+        var passkeysImported = 0;
+
+        if (options.ImportCiphers)
+        {
+            using var doc = JsonDocument.Parse(file);
+            var root = doc.RootElement;
+
+            // 1. 文件夹映射（Bitwarden folderId -> 本地 Guid 字符串）
+            var bwFolderIdToLocal = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (options.RestoreFolders &&
+                root.TryGetProperty("folders", out var foldersProp) &&
+                foldersProp.ValueKind == JsonValueKind.Array)
+            {
+                var existingByName = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var ef in await _dbVault.GetAllFoldersAsync())
+                {
+                    if (!ef.IsPendingDelete)
+                        existingByName.TryAdd(ef.Name, ef.Id.ToString());
+                }
+
+                foreach (var f in foldersProp.EnumerateArray())
+                {
+                    if (f.ValueKind != JsonValueKind.Object) continue;
+                    var bwId = GetJsonString(f, "id");
+                    var name = GetJsonString(f, "name");
+                    if (string.IsNullOrWhiteSpace(bwId) || string.IsNullOrWhiteSpace(name)) continue;
+
+                    if (existingByName.TryGetValue(name, out var existingId))
+                    {
+                        bwFolderIdToLocal[bwId] = existingId;
+                    }
+                    else
+                    {
+                        var created = await _folders.Create(name);
+                        existingByName[name] = created.Id;
+                        bwFolderIdToLocal[bwId] = created.Id;
+                        foldersCreated++;
+                    }
+                }
+            }
+
+            // 2. 去重键集合（与 Tama 导入同一规则：同类型 + 同名称 + 同用户名）
+            var existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (options.SkipDuplicates)
+            {
+                foreach (var e in await _dbVault.GetAllCiphersAsync(excludeDeleted: true))
+                    existingKeys.Add(DuplicateKey(e.Type, e.Name, e.Login?.Username));
+            }
+
+            // 3. 逐条走 CipherService.Create（本地加密落库 + 离线队列推送）
+            if (root.TryGetProperty("items", out var itemsProp) && itemsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in itemsProp.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var type = item.TryGetProperty("type", out var tp) && tp.ValueKind == JsonValueKind.Number
+                        ? tp.GetInt32()
+                        : 1;
+                    if (type is < 1 or > 4) type = 2;
+
+                    var name = GetJsonString(item, "name") ?? "";
+                    var notes = GetJsonString(item, "notes");
+                    var favorite = item.TryGetProperty("favorite", out var fp) && fp.ValueKind == JsonValueKind.True;
+                    var bwFolderId = GetJsonString(item, "folderId");
+                    string? localFolderId = null;
+                    if (options.RestoreFolders && !string.IsNullOrEmpty(bwFolderId))
+                        bwFolderIdToLocal.TryGetValue(bwFolderId, out localFolderId);
+
+                    CipherLoginRequest? loginReq = null;
+                    if (type == 1 && item.TryGetProperty("login", out var loginEl) && loginEl.ValueKind == JsonValueKind.Object)
+                    {
+                        var uris = new List<string>();
+                        if (loginEl.TryGetProperty("uris", out var urisEl) && urisEl.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var u in urisEl.EnumerateArray())
+                            {
+                                var uriStr = u.ValueKind == JsonValueKind.Object
+                                    ? GetJsonString(u, "uri")
+                                    : (u.ValueKind == JsonValueKind.String ? u.GetString() : null);
+                                if (!string.IsNullOrWhiteSpace(uriStr)) uris.Add(uriStr);
+                            }
+                        }
+                        loginReq = new CipherLoginRequest
+                        {
+                            Username = GetJsonString(loginEl, "username"),
+                            Password = GetJsonString(loginEl, "password"),
+                            Totp = GetJsonString(loginEl, "totp"),
+                            Uris = uris.Count > 0 ? uris : null,
+                        };
+                    }
+
+                    var dupKey = DuplicateKey((CipherType)type, name, loginReq?.Username);
+                    if (options.SkipDuplicates && existingKeys.Contains(dupKey))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    CipherCardRequest? cardReq = null;
+                    if (type == 3 && item.TryGetProperty("card", out var cardEl) && cardEl.ValueKind == JsonValueKind.Object)
+                    {
+                        cardReq = new CipherCardRequest
+                        {
+                            CardholderName = GetJsonString(cardEl, "cardholderName"),
+                            Number = GetJsonString(cardEl, "number"),
+                            Brand = GetJsonString(cardEl, "brand"),
+                            ExpMonth = GetJsonString(cardEl, "expMonth"),
+                            ExpYear = GetJsonString(cardEl, "expYear"),
+                            Code = GetJsonString(cardEl, "code"),
+                        };
+                    }
+
+                    CipherIdentityRequest? idReq = null;
+                    if (type == 4 && item.TryGetProperty("identity", out var idEl) && idEl.ValueKind == JsonValueKind.Object)
+                    {
+                        var addr = string.Join(" ", new[]
+                        {
+                            GetJsonString(idEl, "address1"),
+                            GetJsonString(idEl, "address2"),
+                            GetJsonString(idEl, "address3"),
+                            GetJsonString(idEl, "city"),
+                            GetJsonString(idEl, "state"),
+                            GetJsonString(idEl, "postalCode"),
+                            GetJsonString(idEl, "country"),
+                        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                        idReq = new CipherIdentityRequest
+                        {
+                            FirstName = GetJsonString(idEl, "firstName"),
+                            LastName = GetJsonString(idEl, "lastName"),
+                            Email = GetJsonString(idEl, "email"),
+                            Phone = GetJsonString(idEl, "phone"),
+                            Address = string.IsNullOrWhiteSpace(addr) ? null : addr,
+                            Ssn = GetJsonString(idEl, "ssn"),
+                            Username = GetJsonString(idEl, "username"),
+                        };
+                    }
+
+                    List<CipherFieldRequest>? fieldsReq = null;
+                    if (item.TryGetProperty("fields", out var fieldsEl) && fieldsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        fieldsReq = new List<CipherFieldRequest>();
+                        foreach (var f in fieldsEl.EnumerateArray())
+                        {
+                            if (f.ValueKind != JsonValueKind.Object) continue;
+                            var fn = GetJsonString(f, "name");
+                            if (string.IsNullOrWhiteSpace(fn)) continue;
+                            var ft = f.TryGetProperty("type", out var ftp) && ftp.ValueKind == JsonValueKind.Number ? ftp.GetInt32() : 0;
+                            fieldsReq.Add(new CipherFieldRequest
+                            {
+                                Name = fn,
+                                Value = GetJsonString(f, "value"),
+                                Type = ft,
+                                Hidden = ft == 1,
+                            });
+                        }
+                    }
+
+                    await _cipher.Create(new CreateCipherRequest
+                    {
+                        Type = type,
+                        Name = name,
+                        Notes = notes,
+                        Favorite = favorite,
+                        FolderId = localFolderId,
+                        Login = loginReq,
+                        Card = cardReq,
+                        Identity = idReq,
+                        Fields = fieldsReq is { Count: > 0 } ? fieldsReq : null,
+                    });
+
+                    existingKeys.Add(dupKey);
+                    imported++;
+                }
+            }
+        }
+
+        if (options.ImportPasskeys && preview.Passkeys > 0)
+        {
+            if (_passkeys is null)
+            {
+                warnings.Add($"备份里有 {preview.Passkeys} 枚通行密钥，但当前环境没有通行密钥服务，未能还原");
+            }
+            else
+            {
+                var pr = await _passkeys.ImportFromBitwardenJson(file);
+                passkeysImported = pr.Imported;
+                warnings.AddRange(pr.Warnings);
+            }
+        }
+
+        Log.Information("Vault import (bitwarden-json): {Imported} imported, {Skipped} skipped, {Folders} folders, {Passkeys} passkeys created",
+            imported, skipped, foldersCreated, passkeysImported);
+
+        return new VaultImportResponse(imported, skipped, foldersCreated, warnings, passkeysImported);
+    }
+
+    private static string? GetJsonString(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.String)
+            return null;
+        return el.GetString();
+    }
+
     // ═══════════════════════ 解析与映射 ═══════════════════════
 
     /// <summary>解析并校验是自家备份。失败时给出**能直接给用户看**的原因。</summary>
@@ -255,7 +573,7 @@ public class VaultImportService : IVaultImportApi
         TamaVaultFile? parsed;
         try
         {
-            parsed = JsonSerializer.Deserialize<TamaVaultFile>(file, TamaVaultJson.ReadOptions);
+            parsed = JsonSerializer.Deserialize(file, TamaServicesJsonContext.Default.TamaVaultFile);
         }
         catch (JsonException ex)
         {

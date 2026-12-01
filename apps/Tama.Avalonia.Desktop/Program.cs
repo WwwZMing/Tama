@@ -62,6 +62,10 @@ internal static class Program
             PlatformHooks.AttachSystemLockMonitor = Win32SessionMonitor.Attach;
             // 敏感剪贴板写入：附带 Windows 排除剪贴板历史（Win+V）与云同步标记
             PlatformHooks.CopySensitiveToClipboard = Win32ClipboardGuard.TryCopySensitiveText;
+            // 本地二维码识别采集：屏幕截图 / 剪贴板截图 / WinRT 摄像头实时扫码
+            PlatformHooks.CaptureScreenForQr = Win32QrCapture.CaptureVirtualScreen;
+            PlatformHooks.ReadClipboardImageForQr = Win32QrCapture.TryReadClipboardImage;
+            PlatformHooks.ScanCameraForQr = Win32QrCapture.ScanCameraAsync;
 
             // Windows 平台能力：DPAPI 保护的密钥 + Windows Hello 门禁 + 原生通行密钥提供程序
             services.AddSingleton<IBiometricService, WindowsBiometricService>();

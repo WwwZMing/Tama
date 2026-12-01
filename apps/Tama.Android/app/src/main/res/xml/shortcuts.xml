@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_vault_search"
+        android:enabled="true"
+        android:icon="@drawable/ic_tama_launcher"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="com.tama.app.ACTION_SHORTCUT"
+            android:targetPackage="com.tama.app"
+            android:targetClass="com.tama.app.MainActivity">
+            <extra android:name="shortcut_target" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_generator"
+        android:enabled="true"
+        android:icon="@drawable/ic_tama_launcher"
+        android:shortcutShortLabel="@string/shortcut_generator_short"
+        android:shortcutLongLabel="@string/shortcut_generator_long">
+        <intent
+            android:action="com.tama.app.ACTION_SHORTCUT"
+            android:targetPackage="com.tama.app"
+            android:targetClass="com.tama.app.MainActivity">
+            <extra android:name="shortcut_target" android:value="generator" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_lock"
+        android:enabled="true"
+        android:icon="@drawable/ic_tama_launcher"
+        android:shortcutShortLabel="@string/shortcut_lock_short"
+        android:shortcutLongLabel="@string/shortcut_lock_long">
+        <intent
+            android:action="com.tama.app.ACTION_SHORTCUT"
+            android:targetPackage="com.tama.app"
+            android:targetClass="com.tama.app.MainActivity">
+            <extra android:name="shortcut_target" android:value="lock" />
+        </intent>
+    </shortcut>
+</shortcuts>

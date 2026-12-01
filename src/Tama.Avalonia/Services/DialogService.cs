@@ -1,12 +1,17 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Tama.Avalonia.ViewModels;
 using Tama.Core.Contracts;
+using ShapePath = global::Avalonia.Controls.Shapes.Path;
 
 namespace Tama.Avalonia.Services;
 
@@ -179,6 +184,485 @@ public sealed class DialogService(ShellAccessor shellAccessor)
 
         await vm.LoadAsync();
         await shell.ShowOverlayAsync(Card(view, padding: 20));
+    }
+
+    /// <summary>
+    /// 桌面端离线二维码识别浮层（开源 ZXing.Net）：
+    /// 支持一键识别当前屏幕、识别剪贴板截图/文本、从图片文件识别、以及系统摄像头实时扫码。
+    /// 返回解码后的字符串；取消返回 null。
+    /// </summary>
+    public async Task<string?> ScanQrCodeAsync(
+        string title,
+        string subtitle,
+        Func<string, (bool Ok, string? Error)>? validator = null)
+    {
+        string? accepted = null;
+        CancellationTokenSource? cameraCts = null;
+        WriteableBitmap? previewBitmap = null;
+        var isBusy = false;
+
+        var shell = shellAccessor.Shell;
+
+        var statusText = new TextBlock
+        {
+            Classes = { "muted" },
+            FontSize = 12.5,
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false,
+        };
+
+        var errorText = new TextBlock
+        {
+            Classes = { "error" },
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false,
+        };
+
+        var previewImage = new Image
+        {
+            Stretch = Stretch.UniformToFill,
+        };
+
+        var stopCameraBtn = new Button
+        {
+            Content = "停止摄像头",
+            Classes = { "secondary" },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 5),
+            MinHeight = 30,
+            FontSize = 12,
+        };
+
+        var cameraContainer = new StackPanel
+        {
+            Spacing = 8,
+            IsVisible = false,
+            Children =
+            {
+                new Border
+                {
+                    CornerRadius = new CornerRadius(12),
+                    ClipToBounds = true,
+                    Height = 220,
+                    Background = Brushes.Black,
+                    Child = new Grid
+                    {
+                        Children =
+                        {
+                            previewImage,
+                            new Border
+                            {
+                                Width = 156,
+                                Height = 156,
+                                CornerRadius = new CornerRadius(14),
+                                BorderThickness = new Thickness(2),
+                                BorderBrush = new SolidColorBrush(Color.Parse("#CC8184FF")),
+                                HorizontalAlignment = HorizontalAlignment.Center,
+                                VerticalAlignment = VerticalAlignment.Center,
+                                IsHitTestVisible = false,
+                            },
+                        },
+                    },
+                },
+                stopCameraBtn,
+            },
+        };
+
+        void SetStatus(string? msg)
+        {
+            statusText.Text = msg ?? "";
+            statusText.IsVisible = !string.IsNullOrEmpty(msg);
+            if (!string.IsNullOrEmpty(msg))
+            {
+                errorText.IsVisible = false;
+                errorText.Text = "";
+            }
+        }
+
+        void SetError(string? msg)
+        {
+            errorText.Text = msg ?? "";
+            errorText.IsVisible = !string.IsNullOrEmpty(msg);
+            if (!string.IsNullOrEmpty(msg))
+            {
+                statusText.IsVisible = false;
+                statusText.Text = "";
+            }
+        }
+
+        void StopCamera()
+        {
+            var cts = Interlocked.Exchange(ref cameraCts, null);
+            if (cts is not null)
+            {
+                try { cts.Cancel(); } catch { }
+                cts.Dispose();
+            }
+            cameraContainer.IsVisible = false;
+        }
+
+        bool TryAccept(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            var text = raw.Trim();
+            if (validator is not null)
+            {
+                var (ok, err) = validator(text);
+                if (!ok)
+                {
+                    SetError(err ?? "识别到的二维码格式不匹配");
+                    return false;
+                }
+            }
+
+            accepted = text;
+            StopCamera();
+            shell.CloseOverlay();
+            return true;
+        }
+
+        var screenBtn = new Button
+        {
+            Classes = { "primary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinHeight = 40,
+            IsVisible = PlatformHooks.CaptureScreenForQr is not null,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 7,
+                Children =
+                {
+                    new ShapePath { Classes = { "icon" }, Data = Icons.QrCode, Width = 15, Height = 15 },
+                    new TextBlock { Text = "直接识别当前屏幕", VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+
+        var clipboardBtn = new Button
+        {
+            Classes = { "secondary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = "剪贴板截图",
+        };
+
+        var fileBtn = new Button
+        {
+            Classes = { "secondary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = "选择图片",
+        };
+
+        var cameraBtn = new Button
+        {
+            Classes = { "secondary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsVisible = PlatformHooks.ScanCameraForQr is not null,
+            Content = "摄像头扫码",
+        };
+
+        var closeBtn = new Button
+        {
+            Classes = { "iconbtn" },
+            Content = new ShapePath { Classes = { "icon" }, Data = Icons.Close, Width = 15, Height = 15 },
+        };
+        ToolTip.SetTip(closeBtn, "关闭");
+
+        void SetButtonsEnabled(bool enabled)
+        {
+            screenBtn.IsEnabled = enabled;
+            clipboardBtn.IsEnabled = enabled;
+            fileBtn.IsEnabled = enabled;
+            cameraBtn.IsEnabled = enabled;
+        }
+
+        closeBtn.Click += (_, _) =>
+        {
+            StopCamera();
+            shell.CloseOverlay();
+        };
+
+        stopCameraBtn.Click += (_, _) =>
+        {
+            StopCamera();
+            SetStatus("已停止摄像头");
+        };
+
+        screenBtn.Click += async (_, _) =>
+        {
+            if (isBusy || PlatformHooks.CaptureScreenForQr is null) return;
+            StopCamera();
+            isBusy = true;
+            SetButtonsEnabled(false);
+            SetStatus("正在捕获当前屏幕并识别二维码…");
+
+            var mainWindow = TopLevelProvider?.Invoke() as Window;
+            var hidWindow = false;
+            try
+            {
+                if (mainWindow is not null && mainWindow.IsVisible)
+                {
+                    mainWindow.Hide();
+                    hidWindow = true;
+                    await Task.Delay(220);
+                }
+
+                var frame = PlatformHooks.CaptureScreenForQr();
+
+                if (hidWindow && mainWindow is not null)
+                {
+                    mainWindow.Show();
+                    mainWindow.Activate();
+                    hidWindow = false;
+                }
+
+                if (frame is null)
+                {
+                    SetError("无法捕获屏幕画面，请改用「剪贴板截图」或「选择图片」");
+                    return;
+                }
+
+                var decoded = await Task.Run(() => QrCodeDecoder.DecodeWithTiling(frame.BgraPixels, frame.Width, frame.Height));
+                if (string.IsNullOrEmpty(decoded))
+                {
+                    SetError("当前屏幕未检测到二维码。请确保二维码完整可见，或用 Win+Shift+S 截图后点「剪贴板截图」。");
+                    return;
+                }
+
+                TryAccept(decoded);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Screen QR capture failed");
+                SetError($"屏幕识别失败：{ex.Message}");
+            }
+            finally
+            {
+                if (hidWindow && mainWindow is not null)
+                {
+                    mainWindow.Show();
+                    mainWindow.Activate();
+                }
+                isBusy = false;
+                SetButtonsEnabled(true);
+            }
+        };
+
+        clipboardBtn.Click += async (_, _) =>
+        {
+            if (isBusy) return;
+            StopCamera();
+            isBusy = true;
+            SetButtonsEnabled(false);
+            SetStatus("正在识别剪贴板内容…");
+            try
+            {
+                var clipImg = PlatformHooks.ReadClipboardImageForQr?.Invoke();
+                if (clipImg is not null)
+                {
+                    var decoded = await Task.Run(() => QrCodeDecoder.DecodeClipboardImage(clipImg));
+                    if (!string.IsNullOrEmpty(decoded))
+                    {
+                        TryAccept(decoded);
+                        return;
+                    }
+                    SetError("剪贴板图片里未检测到二维码，请重新框选清晰完整的二维码后重试。");
+                    return;
+                }
+
+                // 剪贴板没有图片时，顺手兼容已复制好的 URI / 密钥文本
+                var top = TopLevelProvider?.Invoke();
+                if (top?.Clipboard is not null)
+                {
+                    var text = await top.Clipboard.TryGetTextAsync();
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        if (TryAccept(text)) return;
+                        return;
+                    }
+                }
+
+                SetError("剪贴板为空。请先用 Win+Shift+S 截取二维码图片，再点此识别。");
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Clipboard QR decode failed");
+                SetError($"剪贴板识别失败：{ex.Message}");
+            }
+            finally
+            {
+                isBusy = false;
+                SetButtonsEnabled(true);
+            }
+        };
+
+        fileBtn.Click += async (_, _) =>
+        {
+            if (isBusy) return;
+            StopCamera();
+            isBusy = true;
+            SetButtonsEnabled(false);
+            try
+            {
+                var picked = await PickFileNamedAsync("选择包含二维码的图片", "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp");
+                if (picked is null) return;
+
+                SetStatus($"正在识别 {picked.Value.Name}…");
+                var decoded = await Task.Run(() => QrCodeDecoder.DecodeImageBytes(picked.Value.Bytes));
+                if (string.IsNullOrEmpty(decoded))
+                {
+                    SetError($"在「{picked.Value.Name}」中未检测到二维码，请换一张更清晰的图片。");
+                    return;
+                }
+
+                TryAccept(decoded);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "File QR decode failed");
+                SetError($"图片识别失败：{ex.Message}");
+            }
+            finally
+            {
+                isBusy = false;
+                SetButtonsEnabled(true);
+            }
+        };
+
+        cameraBtn.Click += async (_, _) =>
+        {
+            if (isBusy || PlatformHooks.ScanCameraForQr is null) return;
+            StopCamera();
+
+            var cts = new CancellationTokenSource();
+            cameraCts = cts;
+            cameraContainer.IsVisible = true;
+            SetStatus("正在打开摄像头，请将二维码对准取景框…");
+
+            try
+            {
+                var decoded = await PlatformHooks.ScanCameraForQr(cts.Token, frame =>
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (cts.IsCancellationRequested) return;
+                        if (previewBitmap is null ||
+                            previewBitmap.PixelSize.Width != frame.Width ||
+                            previewBitmap.PixelSize.Height != frame.Height)
+                        {
+                            previewBitmap?.Dispose();
+                            previewBitmap = new WriteableBitmap(
+                                new PixelSize(frame.Width, frame.Height),
+                                new Vector(96, 96),
+                                PixelFormat.Bgra8888,
+                                AlphaFormat.Premul);
+                            previewImage.Source = previewBitmap;
+                        }
+
+                        using (var fb = previewBitmap.Lock())
+                        {
+                            var rowBytes = frame.Width * 4;
+                            if (fb.RowBytes == rowBytes)
+                            {
+                                Marshal.Copy(frame.BgraPixels, 0, fb.Address, frame.BgraPixels.Length);
+                            }
+                            else
+                            {
+                                for (var y = 0; y < frame.Height; y++)
+                                    Marshal.Copy(frame.BgraPixels, y * rowBytes, fb.Address + y * fb.RowBytes, rowBytes);
+                            }
+                        }
+
+                        previewImage.InvalidateVisual();
+                    });
+                });
+
+                if (!string.IsNullOrEmpty(decoded))
+                    TryAccept(decoded);
+            }
+            catch (OperationCanceledException)
+            {
+                // 用户取消
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Camera QR scan failed");
+                StopCamera();
+                SetError(ex.Message);
+            }
+        };
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 12,
+            Children =
+            {
+                new Border
+                {
+                    Classes = { "itembadge", "accent" },
+                    Child = new ShapePath { Classes = { "icon", "accent" }, Data = Icons.QrCode, Width = 18, Height = 18 },
+                },
+            },
+        };
+        var titleStack = new StackPanel
+        {
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = title, Classes = { "h2" } },
+                new TextBlock { Text = subtitle, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+            },
+        };
+        Grid.SetColumn(titleStack, 1);
+        Grid.SetColumn(closeBtn, 2);
+        header.Children.Add(titleStack);
+        header.Children.Add(closeBtn);
+
+        var secondaryGrid = new Grid
+        {
+            ColumnDefinitions = PlatformHooks.ScanCameraForQr is not null
+                ? new ColumnDefinitions("*,*,*")
+                : new ColumnDefinitions("*,*"),
+            ColumnSpacing = 8,
+        };
+        Grid.SetColumn(clipboardBtn, 0);
+        Grid.SetColumn(fileBtn, 1);
+        secondaryGrid.Children.Add(clipboardBtn);
+        secondaryGrid.Children.Add(fileBtn);
+        if (PlatformHooks.ScanCameraForQr is not null)
+        {
+            Grid.SetColumn(cameraBtn, 2);
+            secondaryGrid.Children.Add(cameraBtn);
+        }
+
+        var body = new StackPanel
+        {
+            Spacing = 14,
+            MinWidth = 380,
+            Children =
+            {
+                header,
+                cameraContainer,
+                screenBtn,
+                secondaryGrid,
+                statusText,
+                errorText,
+            },
+        };
+
+        try
+        {
+            await shell.ShowOverlayAsync(Card(body, padding: 20));
+        }
+        finally
+        {
+            StopCamera();
+            previewBitmap?.Dispose();
+        }
+
+        return accepted;
     }
 
     /// <summary>窄屏判定（由 App 接上 ShellViewModel.IsCompact）。</summary>

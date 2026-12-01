@@ -640,6 +640,48 @@
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
     </Style>
 
+    <!-- 语义化紧凑修复胶囊按钮（异常空白/全角字符一键修复） -->
+    <Style Selector="Button.fixpill">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.fixpill.warn">
+        <Setter Property="Background" Value="{DynamicResource TamaWarnSoftBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="Button.fixpill.warn /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaWarnSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="Button.fixpill.warn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaWarnSoftBrush}" />
+        <Setter Property="Opacity" Value="0.86" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaWarnBrush}" />
+    </Style>
+
+    <Style Selector="Button.fixpill.err">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.fixpill.err /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
+    <Style Selector="Button.fixpill.err:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TamaDangerSoftBrush}" />
+        <Setter Property="Opacity" Value="0.86" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TamaDangerBrush}" />
+    </Style>
+
     <!-- 侧栏导航 -->
     <Style Selector="Button.nav">
         <Setter Property="HorizontalAlignment" Value="Stretch" />

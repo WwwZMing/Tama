@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="#0D0E14" />
+    </item>
+    <item android:width="84dp" android:height="84dp" android:gravity="center">
+        <bitmap
+            android:gravity="fill"
+            android:src="@drawable/ic_tama_launcher" />
+    </item>
+</layer-list>

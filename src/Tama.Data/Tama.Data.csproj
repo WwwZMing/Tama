@@ -6,7 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="11.0.0-preview.5.26302.115" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0-preview.5.26302.115" />
     <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.3.5" />
   </ItemGroup>
 

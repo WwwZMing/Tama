@@ -37,6 +37,18 @@ public static class PlatformHooks
     /// </summary>
     public static Func<string, bool>? CopySensitiveToClipboard { get; set; }
 
+    /// <summary>捕获当前屏幕（含多显示器）用于本地二维码识别。</summary>
+    public static Func<QrCapturedFrame?>? CaptureScreenForQr { get; set; }
+
+    /// <summary>读取系统剪贴板中的截图（PNG 或 DIB 位图）用于本地二维码识别。</summary>
+    public static Func<QrClipboardImage?>? ReadClipboardImageForQr { get; set; }
+
+    /// <summary>
+    /// 使用系统摄像头实时扫码：持续把 BGRA32 预览帧回调给 UI，识别到二维码后立即返回文本；
+    /// 无摄像头或失败时抛出可读提示异常。
+    /// </summary>
+    public static Func<CancellationToken, Action<QrCapturedFrame>, Task<string?>>? ScanCameraForQr { get; set; }
+
     public static void WindowChrome(TopLevel? topLevel)
     {
         if (topLevel is null) return;
@@ -100,3 +112,9 @@ public static class PlatformHooks
         }
     }
 }
+
+/// <summary>本地二维码识别用的原始 BGRA32 像素帧。</summary>
+public sealed record QrCapturedFrame(byte[] BgraPixels, int Width, int Height);
+
+/// <summary>系统剪贴板图片载体：优先已编码字节（如 PNG），否则为原始 BGRA32 帧（如 CF_DIB）。</summary>
+public sealed record QrClipboardImage(byte[]? EncodedBytes, QrCapturedFrame? RawFrame);

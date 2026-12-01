@@ -17,6 +17,7 @@ public static class DatabaseEncryptionHelper
         if (!File.Exists(dbPath))
             return false;
 
+        SqliteDatabaseBase.EnsureSqliteInitialized();
         try
         {
             var csb = new SqliteConnectionStringBuilder

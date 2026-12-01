@@ -19,13 +19,6 @@ public sealed class VaultAccessStore
     private const int KeySize = 32;
     private const int NonceSize = 12;
     private const int TagSize = 16;
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
 
     private readonly IVaultCrypto _crypto;
     private readonly string _path;
@@ -312,7 +305,7 @@ public sealed class VaultAccessStore
                 };
                 var textShares = shares.Select(s =>
                     RecoveryShareCodec.Encode(setId, s.Index, 2, 3, s.Data)).ToArray();
-                return new RecoveryKitDto(textShares, JsonSerializer.Serialize(envelope, JsonOptions));
+                return new RecoveryKitDto(textShares, JsonSerializer.Serialize(envelope, TamaServicesJsonContext.Default.RecoveryEnvelope));
             }
             finally
             {
@@ -327,7 +320,7 @@ public sealed class VaultAccessStore
 
     public void CommitRecoveryKit(string envelopeJson)
     {
-        var envelope = JsonSerializer.Deserialize<RecoveryEnvelope>(envelopeJson, JsonOptions)
+        var envelope = JsonSerializer.Deserialize(envelopeJson, TamaServicesJsonContext.Default.RecoveryEnvelope)
                        ?? throw new CryptographicException("应急包数据无效");
         ValidateEnvelope(envelope);
 
@@ -450,7 +443,7 @@ public sealed class VaultAccessStore
         try
         {
             var json = File.ReadAllText(_path);
-            var file = JsonSerializer.Deserialize<VaultAccessFile>(json, JsonOptions);
+            var file = JsonSerializer.Deserialize(json, TamaServicesJsonContext.Default.VaultAccessFile);
             if (file is null || file.Version != CurrentVersion || string.IsNullOrWhiteSpace(file.VaultId)
                 || file.Password is null)
                 throw new CryptographicException("Vault access metadata is invalid");
@@ -463,7 +456,7 @@ public sealed class VaultAccessStore
             try
             {
                 var json = File.ReadAllText(backup);
-                return JsonSerializer.Deserialize<VaultAccessFile>(json, JsonOptions)
+                return JsonSerializer.Deserialize(json, TamaServicesJsonContext.Default.VaultAccessFile)
                        ?? throw new CryptographicException("Backup is empty");
             }
             catch (Exception backupError)
@@ -477,7 +470,7 @@ public sealed class VaultAccessStore
     private void SaveCore(VaultAccessFile file)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
-        var json = JsonSerializer.Serialize(file, JsonOptions);
+        var json = JsonSerializer.Serialize(file, TamaServicesJsonContext.Default.VaultAccessFile);
         var temp = _path + ".tmp";
         File.WriteAllText(temp, json);
         if (File.Exists(_path))

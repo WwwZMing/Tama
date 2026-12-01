@@ -7,7 +7,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Crypto;
 using Tama.Services.Passkey;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 using Tama.Core.Exceptions;
@@ -133,24 +132,17 @@ public class WebAuthnService : IWebAuthnApi
         PasskeyCredentialRecord? record;
         if (!string.IsNullOrEmpty(req.CredentialId))
         {
-            record = await _dbVault.PasskeyCredentials
-                .FirstOrDefaultAsync(p => p.CredentialId == req.CredentialId);
+            record = await _dbVault.FindPasskeyByCredentialIdAsync(req.CredentialId);
         }
         else if (req.AllowCredentialIds is { Count: > 0 })
         {
-            // RP 的 allowCredentials 里有多个凭据时，按列表匹配 Tama 库（不再"取最新"，
-            // 否则返回的凭据不在 allowCredentials 里会被 RP 当未知凭据拒绝）
-            record = await _dbVault.PasskeyCredentials
-                .Where(p => p.RpId == req.RpId && req.AllowCredentialIds.Contains(p.CredentialId))
-                .OrderByDescending(p => p.CreatedAt)
-                .FirstOrDefaultAsync();
+            var forRp = await _dbVault.GetPasskeysByRpIdAsync(req.RpId);
+            record = forRp.FirstOrDefault(p => req.AllowCredentialIds.Contains(p.CredentialId));
         }
         else
         {
-            record = await _dbVault.PasskeyCredentials
-                .Where(p => p.RpId == req.RpId)
-                .OrderByDescending(p => p.CreatedAt)
-                .FirstOrDefaultAsync();
+            var forRp = await _dbVault.GetPasskeysByRpIdAsync(req.RpId);
+            record = forRp.FirstOrDefault();
         }
         if (record == null)
             return new WebAuthnGetResponse(Success: false, Reason: "no-credential",
@@ -167,9 +159,6 @@ public class WebAuthnService : IWebAuthnApi
 
         // authenticatorData（认证）：rpIdHash || flags(UP|UV) || signCount
         var rpIdHash = SHA256.HashData(Encoding.UTF8.GetBytes(req.RpId));
-        // counter 只在 >0 时自增：同步型认证器（Bitwarden 的软件认证器、iCloud 钥匙串等）把 counter
-        // 恒定为 0，0→1 反而像"这枚凭据被复制过"（RFC 8809 允许 0，但要求实现不要凭空造出不单调的值）。
-        // Tama 自己生成的凭据从 1 起，行为不受影响。
         if (record.Counter > 0) record.Counter++;
         var authData = new byte[37];
         rpIdHash.CopyTo(authData, 0);
@@ -178,7 +167,7 @@ public class WebAuthnService : IWebAuthnApi
         authData[34] = (byte)(record.Counter >> 16);
         authData[35] = (byte)(record.Counter >> 8);
         authData[36] = (byte)record.Counter;
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpdatePasskeyCounterAsync(record.Id, record.Counter);
         _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
 
         // signature = sign(authenticatorData || clientDataHash)
@@ -234,12 +223,10 @@ public class WebAuthnService : IWebAuthnApi
         if (req == null || string.IsNullOrEmpty(req.RpId))
             return new WebAuthnProbeResponse(false);
 
-        var query = _dbVault.PasskeyCredentials.Where(p => p.RpId == req.RpId);
-        if (req.AllowCredentialIds is { Count: > 0 })
-        {
-            query = query.Where(p => req.AllowCredentialIds.Contains(p.CredentialId));
-        }
-        var hasMatch = await query.AnyAsync();
+        var forRp = await _dbVault.GetPasskeysByRpIdAsync(req.RpId);
+        var hasMatch = req.AllowCredentialIds is { Count: > 0 }
+            ? forRp.Any(p => req.AllowCredentialIds.Contains(p.CredentialId))
+            : forRp.Count > 0;
         Log.Information("WebAuthn probe: rpId={RpId} allow={Allow} hasMatch={HasMatch}",
             req.RpId,
             req.AllowCredentialIds == null ? null : string.Join(",", req.AllowCredentialIds),
@@ -252,12 +239,13 @@ public class WebAuthnService : IWebAuthnApi
     private static byte[] BuildClientDataJson(string type, string challengeB64Url, string origin)
     {
         var challenge = PasskeyService.DecodeBase64Url(challengeB64Url);
-        return JsonSerializer.SerializeToUtf8Bytes(new
+        var payload = new WebAuthnClientDataPayload
         {
-            type,
-            challenge = PasskeyService.Base64Url(challenge),
-            origin,
-            crossOrigin = false,
-        });
+            Type = type,
+            Challenge = PasskeyService.Base64Url(challenge),
+            Origin = origin,
+            CrossOrigin = false,
+        };
+        return JsonSerializer.SerializeToUtf8Bytes(payload, TamaCompactJsonContext.Default.WebAuthnClientDataPayload);
     }
 }

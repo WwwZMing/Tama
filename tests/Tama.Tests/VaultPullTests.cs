@@ -5,7 +5,6 @@ using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Sync;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -40,10 +39,10 @@ public class VaultPullTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
         var accounts = new BitwardenAccountService(_auth, null!, _client);
         _authService = new AuthService(null!, _client, _auth, _vault, null!, accounts, null!,
@@ -70,8 +69,7 @@ public class VaultPullTests : IDisposable
             UpdatedAt = revision,
             Login = new CipherLogin { Username = "u", Password = "p" },
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -119,7 +117,7 @@ public class VaultPullTests : IDisposable
         var r = await _authService.AuthRefresh(Request());
 
         Assert.Equal(1, r.Updated);
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Equal("GitHub（服务器上改过）", after.Name);
         Assert.Equal(Rev2, after.UpdatedAt);   // 记住这一版，下一轮就能跳过它
     }
@@ -133,7 +131,7 @@ public class VaultPullTests : IDisposable
 
         Assert.Equal(1, r.Imported);
         Assert.Equal(0, r.Updated);
-        Assert.True(await _vault.Ciphers.AnyAsync(c => c.Id == serverId));
+        Assert.NotNull(await _vault.FindCipherAsync(serverId));
     }
 
     /// <summary>
@@ -158,7 +156,7 @@ public class VaultPullTests : IDisposable
         var r = await _authService.AuthRefresh(Request());
 
         Assert.Equal(1, r.Updated);               // ← 缺东西就重写，哪怕 RevisionDate 没变
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Single(after.Fido2Credentials!);
         Assert.Single(after.Fields!);
     }
@@ -186,8 +184,7 @@ public class VaultPullTests : IDisposable
                 new Fido2Credential { Id = 0, CredentialId = "cred-1", RpId = "x.example", KeyValue = "k" },
             },
         };
-        _vault.Ciphers.Add(local);
-        await _vault.SaveChangesAsync();
+        await _vault.UpsertCipherAsync(local);
 
         ServerReturns(new BitwardenCipherResponse
         {

@@ -8,7 +8,6 @@ using Tama.Services.Auth;
 using Tama.Services.Import;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -36,8 +35,8 @@ public class VaultRoundTripTests : IDisposable
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
-        var db = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(conn).Options);
-        db.Database.EnsureCreated();
+        var db = new TamaDbContext(conn);
+        db.EnsureCreated();
         _disposables.Add(conn);
         _disposables.Add(db);
         return (conn, db);
@@ -47,8 +46,8 @@ public class VaultRoundTripTests : IDisposable
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
-        var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(conn).Options);
-        db.Database.EnsureCreated();
+        var db = new AuthDbContext(conn);
+        db.EnsureCreated();
         _disposables.Add(conn);
         _disposables.Add(db);
         return (conn, db);
@@ -74,80 +73,78 @@ public class VaultRoundTripTests : IDisposable
 
     private static void SeedSourceVault(TamaDbContext db)
     {
-        db.Folders.Add(new Folder { Id = WorkFolderId, Name = "工作" });
+        db.UpsertFolderAsync(new Folder { Id = WorkFolderId, Name = "工作" }).GetAwaiter().GetResult();
 
-        db.Ciphers.Add(new Cipher
+        db.UpsertCiphersAsync(new[]
         {
-            Id = Guid.NewGuid(),
-            Type = CipherType.Login,
-            Name = "GitHub",
-            Notes = "恢复码在保险箱",
-            Favorite = true,
-            FolderId = WorkFolderId,
-            SyncStatus = "synced",
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            UpdatedAt = new DateTime(2026, 2, 2, 0, 0, 0, DateTimeKind.Utc),
-            Tags = new() { "dev", "重要" },
-            Login = new CipherLogin
+            new Cipher
             {
-                Username = "octocat",
-                Password = "s3cret-pw",
-                Totp = "JBSWY3DPEHPK3PXP",
-                Uris = new() { "https://github.com", "https://gist.github.com" },
+                Id = Guid.NewGuid(),
+                Type = CipherType.Login,
+                Name = "GitHub",
+                Notes = "恢复码在保险箱",
+                Favorite = true,
+                FolderId = WorkFolderId,
+                SyncStatus = "synced",
+                CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 2, 2, 0, 0, 0, DateTimeKind.Utc),
+                Tags = new() { "dev", "重要" },
+                Login = new CipherLogin
+                {
+                    Username = "octocat",
+                    Password = "s3cret-pw",
+                    Totp = "JBSWY3DPEHPK3PXP",
+                    Uris = new() { "https://github.com", "https://gist.github.com" },
+                },
+                Fields = new()
+                {
+                    new CipherField { Id = 0, Name = "PIN", Value = "1234", Type = 1, Hidden = true },
+                    new CipherField { Id = 1, Name = "备注字段", Value = "hello", Type = 0 },
+                },
             },
-            Fields = new()
+            new Cipher
             {
-                new CipherField { Id = 0, Name = "PIN", Value = "1234", Type = 1, Hidden = true },
-                new CipherField { Id = 1, Name = "备注字段", Value = "hello", Type = 0 },
+                Id = Guid.NewGuid(),
+                Type = CipherType.Card,
+                Name = "Visa",
+                SyncStatus = "synced",
+                Card = new CipherCard
+                {
+                    CardholderName = "ZHANG SAN",
+                    Number = "4111111111111111",
+                    Brand = "Visa",
+                    ExpMonth = "07",
+                    ExpYear = "2030",
+                    Code = "123",
+                },
             },
-        });
-
-        db.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(),
-            Type = CipherType.Card,
-            Name = "Visa",
-            SyncStatus = "synced",
-            Card = new CipherCard
+            new Cipher
             {
-                CardholderName = "ZHANG SAN",
-                Number = "4111111111111111",
-                Brand = "Visa",
-                ExpMonth = "07",
-                ExpYear = "2030",
-                Code = "123",
+                Id = Guid.NewGuid(),
+                Type = CipherType.SecureNote,
+                Name = "WiFi 密码",
+                Notes = "密码是 hunter2",
+                SyncStatus = "synced",
+                SecureNote = new CipherNote(),
             },
-        });
-
-        db.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(),
-            Type = CipherType.SecureNote,
-            Name = "WiFi 密码",
-            Notes = "密码是 hunter2",
-            SyncStatus = "synced",
-            SecureNote = new CipherNote(),
-        });
-
-        db.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(),
-            Type = CipherType.Identity,
-            Name = "我的身份",
-            SyncStatus = "synced",
-            Identity = new CipherIdentity
+            new Cipher
             {
-                FirstName = "San",
-                LastName = "Zhang",
-                Email = "san@example.com",
-                Phone = "13800000000",
-                Ssn = "110101199001011234",
-                Username = "san",
-                Address = "北京市朝阳区某路 1 号",
+                Id = Guid.NewGuid(),
+                Type = CipherType.Identity,
+                Name = "我的身份",
+                SyncStatus = "synced",
+                Identity = new CipherIdentity
+                {
+                    FirstName = "San",
+                    LastName = "Zhang",
+                    Email = "san@example.com",
+                    Phone = "13800000000",
+                    Ssn = "110101199001011234",
+                    Username = "san",
+                    Address = "北京市朝阳区某路 1 号",
+                },
             },
-        });
-
-        db.SaveChanges();
+        }).GetAwaiter().GetResult();
     }
 
     /// <summary>走真实的序列化设置把导出内容变成字节（模拟用户拿到的那个 .json 文件）。</summary>
@@ -191,7 +188,7 @@ public class VaultRoundTripTests : IDisposable
         Assert.Equal(1, result.FoldersCreated);      // 「工作」被建出来
         Assert.Empty(result.Warnings);
 
-        var restored = await dstVault.Ciphers.AsNoTracking().ToListAsync();
+        var restored = await dstVault.GetAllCiphersAsync();
         Assert.Equal(4, restored.Count);
 
         // === 登录：TOTP / 多网址 / 备注 / 收藏 / 标签 / 自定义字段 / 文件夹 / 时间戳 一个都不能少 ===
@@ -218,7 +215,7 @@ public class VaultRoundTripTests : IDisposable
         Assert.Equal(1, fields[1].Id);               // 复合主键后半截必须重新编号成 0,1
 
         // 文件夹按名字还原，且条目确实挂上去了
-        var folder = await dstVault.Folders.AsNoTracking().SingleAsync();
+        var folder = Assert.Single(await dstVault.GetAllFoldersAsync());
         Assert.Equal("工作", folder.Name);
         Assert.Equal(folder.Id, login.FolderId);
 
@@ -274,8 +271,8 @@ public class VaultRoundTripTests : IDisposable
         Assert.Equal(4, second.Skipped);
         Assert.Equal(0, second.FoldersCreated);      // 同名文件夹复用，不重复建
 
-        Assert.Equal(4, await dstVault.Ciphers.CountAsync());
-        Assert.Equal(1, await dstVault.Folders.CountAsync());
+        Assert.Equal(4, (await dstVault.GetAllCiphersAsync()).Count);
+        Assert.Single(await dstVault.GetAllFoldersAsync());
     }
 
     [Fact]
@@ -294,7 +291,7 @@ public class VaultRoundTripTests : IDisposable
         var again = await importer.Import(bytes, new VaultImportOptions { SkipDuplicates = false });
 
         Assert.Equal(4, again.Imported);
-        Assert.Equal(8, await dstVault.Ciphers.CountAsync());
+        Assert.Equal(8, (await dstVault.GetAllCiphersAsync()).Count);
     }
 
     [Fact]
@@ -313,8 +310,8 @@ public class VaultRoundTripTests : IDisposable
 
         Assert.Equal(4, result.Imported);
         Assert.Equal(0, result.FoldersCreated);
-        Assert.Equal(0, await dstVault.Folders.CountAsync());
-        Assert.All(await dstVault.Ciphers.AsNoTracking().ToListAsync(), c => Assert.Null(c.FolderId));
+        Assert.Empty(await dstVault.GetAllFoldersAsync());
+        Assert.All(await dstVault.GetAllCiphersAsync(), c => Assert.Null(c.FolderId));
     }
 
     // ═══════════════════════ 老文件与坏文件 ═══════════════════════
@@ -361,7 +358,7 @@ public class VaultRoundTripTests : IDisposable
         var result = await importer.Import(bytes);
         Assert.Equal(1, result.Imported);
 
-        var c = await dstVault.Ciphers.AsNoTracking().SingleAsync();
+        var c = Assert.Single(await dstVault.GetAllCiphersAsync());
         Assert.Equal(CipherType.Login, c.Type);
         Assert.Equal("老条目", c.Name);
         Assert.Equal("old-user", c.Login!.Username);
@@ -451,7 +448,7 @@ public class VaultRoundTripTests : IDisposable
 
         await importer.Import(Encoding.UTF8.GetBytes(json));
 
-        var c = await dstVault.Ciphers.AsNoTracking().SingleAsync();
+        var c = Assert.Single(await dstVault.GetAllCiphersAsync());
         Assert.Equal(CipherType.Card, c.Type);
         Assert.Equal("4111111111111111", c.Card!.Number);
     }
@@ -485,7 +482,88 @@ public class VaultRoundTripTests : IDisposable
         var result = await Importer(dstVault, dstAuth).Import(bytes);
 
         Assert.Equal(4, result.Imported);
-        Assert.Equal(4, await dstVault.Ciphers.CountAsync());
+        Assert.Equal(4, (await dstVault.GetAllCiphersAsync()).Count);
+    }
+
+    [Fact]
+    public async Task UnifiedImport_AutoDetects_TamaAndBitwarden_AndHonorsSelectiveOptions()
+    {
+        var (_, dstVault) = NewVault();
+        var (_, dstAuth) = NewAuth();
+        var importer = Importer(dstVault, dstAuth);
+
+        // 1. Encrypted Bitwarden export is rejected clearly
+        var encryptedBw = Encoding.UTF8.GetBytes("""{ "encrypted": true, "items": [] }""");
+        var encPreview = importer.PreviewUnified(encryptedBw);
+        Assert.False(encPreview.IsValid);
+        Assert.Contains("已加密", encPreview.Error!);
+
+        // 2. Plaintext Bitwarden export is detected and selectively imported
+        var bwJson = Encoding.UTF8.GetBytes("""
+            {
+              "encrypted": false,
+              "folders": [{ "id": "f1", "name": "工作" }],
+              "items": [
+                {
+                  "type": 1,
+                  "name": "Example Site",
+                  "folderId": "f1",
+                  "login": {
+                    "username": "alice@example.com",
+                    "password": "pw!",
+                    "uris": [{ "uri": "https://example.com" }]
+                  }
+                }
+              ]
+            }
+            """);
+
+        var bwPreview = importer.PreviewUnified(bwJson);
+        Assert.True(bwPreview.IsValid);
+        Assert.Equal("bitwarden-json", bwPreview.Format);
+        Assert.Equal(1, bwPreview.TotalCiphers);
+        Assert.Single(bwPreview.Folders);
+
+        var skipAll = await importer.ImportUnified(bwJson, new VaultImportOptions
+        {
+            ImportCiphers = false,
+            ImportPasskeys = false,
+            RestoreFolders = true,
+            SkipDuplicates = true,
+        });
+        Assert.Equal(0, skipAll.Imported);
+        Assert.Equal(0, skipAll.FoldersCreated);
+
+        var importedBw = await importer.ImportUnified(bwJson, new VaultImportOptions
+        {
+            ImportCiphers = true,
+            ImportPasskeys = false,
+            RestoreFolders = true,
+            SkipDuplicates = true,
+        });
+        Assert.Equal(1, importedBw.Imported);
+        Assert.Equal(1, importedBw.FoldersCreated);
+
+        // 3. Duplicate import skipped on second run
+        var secondBw = await importer.ImportUnified(bwJson, new VaultImportOptions
+        {
+            ImportCiphers = true,
+            ImportPasskeys = false,
+            RestoreFolders = true,
+            SkipDuplicates = true,
+        });
+        Assert.Equal(0, secondBw.Imported);
+        Assert.Equal(1, secondBw.Skipped);
+
+        // 4. Tama JSON export also detected cleanly by PreviewUnified
+        var (_, srcVault) = NewVault();
+        var (_, srcAuth) = NewAuth();
+        SeedSourceVault(srcVault);
+        var tamaBytes = Encoding.UTF8.GetBytes(Cipher(srcVault, srcAuth).BuildExportPayload().Json);
+        var tamaPreview = importer.PreviewUnified(tamaBytes);
+        Assert.True(tamaPreview.IsValid);
+        Assert.Equal("tama-json", tamaPreview.Format);
+        Assert.Equal(4, tamaPreview.TotalCiphers);
     }
 
     public void Dispose()

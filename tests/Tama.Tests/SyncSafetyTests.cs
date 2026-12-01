@@ -7,7 +7,6 @@ using Tama.Services.Auth;
 using Tama.Services.Sync;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -36,12 +35,10 @@ public class SyncSafetyTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        var vaultOptions = new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options;
-        var authOptions = new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options;
-        _vault = new TamaDbContext(vaultOptions);
-        _auth = new AuthDbContext(authOptions);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
         // AuthRefresh 自己不碰会话、密钥服务或 scope（密钥材料是 RefreshRequest 带进来的）；
         // 后台同步（解锁触发）不在这些用例的范围内，所以 scopeFactory/notifier 传空实现
@@ -65,8 +62,7 @@ public class SyncSafetyTests : IDisposable
             RetryCount = retryCount,
             Login = new CipherLogin { Username = "local-user", Password = "local-pw" },
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -109,7 +105,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Equal("我本地改的名字", after.Name);
         Assert.Equal("local-user", after.Login!.Username);
         Assert.Equal("failed", after.SyncStatus);
@@ -124,7 +120,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Equal("本地待推送", after.Name);
         Assert.Equal("pending", after.SyncStatus);
     }
@@ -137,7 +133,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        Assert.True(await _vault.Ciphers.AnyAsync(c => c.Id == local.Id));
+        Assert.NotNull(await _vault.FindCipherAsync(local.Id));
     }
 
     // ───────────────────────── 2. 已同步的条目以服务器为准 ─────────────────────────
@@ -150,7 +146,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Equal("服务器新名字", after.Name);
         Assert.Equal("server-user", after.Login!.Username);
         Assert.Equal("synced", after.SyncStatus);
@@ -167,8 +163,8 @@ public class SyncSafetyTests : IDisposable
 
         var r = await _authService.AuthRefresh(Request());
 
-        Assert.False(await _vault.Ciphers.AnyAsync(c => c.Id == orphan.Id));
-        Assert.True(await _vault.Ciphers.AnyAsync(c => c.Id == kept.Id));
+        Assert.Null(await _vault.FindCipherAsync(orphan.Id));
+        Assert.NotNull(await _vault.FindCipherAsync(kept.Id));
         // 报告必须把孤儿清理算进"删除"。不算的话 UI 会显示"删除 0"而本地少了一批——是骗人的。
         Assert.Equal(1, r.Removed);
         Assert.Equal(0, r.Imported);
@@ -184,7 +180,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        Assert.True(await _vault.Ciphers.AnyAsync(c => c.Id == fresh.Id));
+        Assert.NotNull(await _vault.FindCipherAsync(fresh.Id));
     }
 
     [Fact]
@@ -196,7 +192,7 @@ public class SyncSafetyTests : IDisposable
 
         await _authService.AuthRefresh(Request());
 
-        var cache = await _auth.SyncCaches.AsNoTracking().SingleAsync(c => c.AccountId == AccountId);
+        var cache = (await _auth.FindSyncCacheByAccountIdAsync(AccountId))!;
         Assert.Equal(cursor, cache.SyncedAt);
     }
 
@@ -233,7 +229,7 @@ public class SyncSafetyTests : IDisposable
             Login = new CipherLoginRequest { Username = "u" },
         });
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.Equal("用户重新编辑过", after.Name);
         Assert.Equal("pending", after.SyncStatus);
         Assert.Equal(0, after.RetryCount);      // ← 新的推送意图，重试预算重来
@@ -253,12 +249,12 @@ public class SyncSafetyTests : IDisposable
         local.Type = CipherType.Card;
         local.Card = new CipherCard { Number = "4111111111111111", Brand = "Visa" };
         local.Fields = new() { new CipherField { Id = 0, Name = "PIN", Value = "1234" } };
-        await _vault.SaveChangesAsync();
+        await _vault.UpsertCipherAsync(local);
 
         var svc = new CipherService(_vault, Accounts(), _bitwarden);
         await svc.SetFavorite(local.Id.ToString(), true);
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.True(after.Favorite);
         Assert.Equal("4111111111111111", after.Card!.Number);   // ← 卡片内容还在
         Assert.Equal("Visa", after.Card.Brand);
@@ -271,12 +267,12 @@ public class SyncSafetyTests : IDisposable
     {
         var local = SeedLocal("已经收藏了", syncStatus: "synced");
         local.Favorite = true;
-        await _vault.SaveChangesAsync();
+        await _vault.UpsertCipherAsync(local);
 
         var svc = new CipherService(_vault, Accounts(), _bitwarden);
         await svc.SetFavorite(local.Id.ToString(), true);
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.True(after.Favorite);
         Assert.Equal("synced", after.SyncStatus);   // 状态没变就不该被踢成 pending
     }
@@ -304,7 +300,7 @@ public class SyncSafetyTests : IDisposable
         await svc.Delete(local.Id.ToString());
 
         // 硬删（行没了）。若走的是旧的"软删 + pending delete"，行还在（只是 DeletedAt 有值）。
-        Assert.False(await _vault.Ciphers.AnyAsync(c => c.Id == local.Id));
+        Assert.Null(await _vault.FindCipherAsync(local.Id));
     }
 
     /// <summary>对照组：已经在服务器上的条目删除仍走原有语义（软删 + pending，交给 worker 推）</summary>
@@ -316,7 +312,7 @@ public class SyncSafetyTests : IDisposable
 
         await svc.Delete(local.Id.ToString());
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == local.Id);
+        var after = (await _vault.FindCipherAsync(local.Id))!;
         Assert.NotNull(after.DeletedAt);
         Assert.Equal("pending", after.SyncStatus);
         Assert.Equal("delete", after.PendingOp);

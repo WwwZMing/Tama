@@ -26,14 +26,27 @@ public static class AppPaths
     private static string LocalAppData { get; } =
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
+    private static string? s_customDataDir;
+
     /// <summary>
-    /// 数据根目录：<c>%LOCALAPPDATA%\Tama\</c>，可用环境变量 <c>TAMA_DATA_DIR</c> 整体重定向。
+    /// 数据根目录：<c>%LOCALAPPDATA%\Tama\</c>，可用 <see cref="SetDataDir"/> 或环境变量 <c>TAMA_DATA_DIR</c> 整体重定向。
     ///
-    /// 重定向存在的理由：截图/集成测试需要一个**一次性的空库**——在真实数据目录上跑 Setup
-    /// 会碰到用户自己的保险库，而密码管理器里"为了截图先建个库"必须有隔离手段。
+    /// 重定向存在的理由：
+    ///   · Android NativeAOT 宿主（Kotlin/Flutter）通过 <see cref="SetDataDir"/> 显式传入
+    ///     <c>context.filesDir/Tama</c>（不依赖 .NET Android 运行时对 LocalApplicationData 的私有映射）；
+    ///   · 截图/集成测试通过 <c>TAMA_DATA_DIR</c> 使用一次性隔离目录。
     /// 重定向时**跳过旧目录迁移**（迁移语义属于真实安装位置，见 <see cref="Initialize"/>）。
     /// </summary>
-    public static string DataDir { get; } = ResolveDataDir();
+    public static string DataDir => s_customDataDir ?? s_defaultDataDir;
+
+    private static readonly string s_defaultDataDir = ResolveDataDir();
+
+    /// <summary>在宿主启动最早期显式指定数据目录（供 NativeAOT Android / Flutter 宿主使用）。</summary>
+    public static void SetDataDir(string dataDir)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataDir);
+        s_customDataDir = Path.GetFullPath(dataDir);
+    }
 
     private static string ResolveDataDir()
     {
@@ -43,8 +56,9 @@ public static class AppPaths
             : Path.GetFullPath(overrideDir);
     }
 
-    /// <summary>数据目录是否被 <c>TAMA_DATA_DIR</c> 重定向（测试/截图模式）。</summary>
-    public static bool IsDataDirOverridden => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TAMA_DATA_DIR"));
+    /// <summary>数据目录是否被显式重定向（NativeAOT 宿主或 <c>TAMA_DATA_DIR</c> 测试/截图模式）。</summary>
+    public static bool IsDataDirOverridden =>
+        s_customDataDir is not null || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TAMA_DATA_DIR"));
 
     /// <summary>旧数据根目录：%LOCALAPPDATA%\Keyguard\。迁移后不应再被业务代码引用。</summary>
     public static string LegacyDataDir { get; } = Path.Combine(LocalAppData, LegacyProductName);

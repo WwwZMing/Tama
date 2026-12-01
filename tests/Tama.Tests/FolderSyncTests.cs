@@ -7,7 +7,6 @@ using Tama.Services.Auth;
 using Tama.Services.Sync;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -44,10 +43,10 @@ public class FolderSyncTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
         _keyService.SetKey(DbKey);
         _accounts = new BitwardenAccountService(_auth, _keyService, _client);
@@ -71,15 +70,13 @@ public class FolderSyncTests : IDisposable
             DerivedMacKey = Convert.ToBase64String(MacKey),
         };
         account.EncryptSensitiveFields(DbKey);
-        _auth.Accounts.Add(account);
-        _auth.SaveChanges();
+        _auth.UpsertAccountAsync(account).GetAwaiter().GetResult();
     }
 
     private Folder SeedFolder(string name, string syncStatus = "synced", string? pendingOp = null)
     {
         var f = new Folder { Id = Guid.NewGuid(), Name = name, SyncStatus = syncStatus, PendingOp = pendingOp };
-        _vault.Folders.Add(f);
-        _vault.SaveChanges();
+        _vault.UpsertFolderAsync(f).GetAwaiter().GetResult();
         return f;
     }
 
@@ -93,23 +90,21 @@ public class FolderSyncTests : IDisposable
             FolderId = folderId,
             SyncStatus = "synced",
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
     /// <summary>同步缓存里也放一份（List 会把缓存并进结果，删除时最容易在这里"复活"）</summary>
     private void SeedFolderCache(Guid folderId, string name)
     {
-        _auth.SyncCaches.Add(new SyncCache
+        _auth.UpsertSyncCacheAsync(new SyncCache
         {
             AccountId = AccountId,
             FoldersJson = JsonSerializer.Serialize(new List<BitwardenFolderResponse>
             {
                 new() { Id = folderId.ToString(), Name = name },
             }),
-        });
-        _auth.SaveChanges();
+        }).GetAwaiter().GetResult();
     }
 
     // ───────────────────────── create ─────────────────────────
@@ -130,14 +125,14 @@ public class FolderSyncTests : IDisposable
         Assert.Equal(1, outcome.Folders);
         Assert.Equal(new[] { "离线建的" }, _client.CreatedFolderNames);
 
-        var after = await _vault.Folders.AsNoTracking().SingleAsync();
+        var after = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal(serverId, after.Id);          // 本地 Guid → 服务器 ID（删旧行 + 插新行）
         Assert.Equal("synced", after.SyncStatus);
         Assert.Null(after.PendingOp);
 
         // ⚠ 指向它的条目必须跟着换 Id。不换的话它们会变成一个"指向不存在文件夹"的悬空引用，
         // 而且下一次推这些条目时会把那个本地 Guid 当 folderId 发给服务器。
-        var afterCipher = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == inside.Id);
+        var afterCipher = (await _vault.FindCipherAsync(inside.Id))!;
         Assert.Equal(serverId, afterCipher.FolderId);
     }
 
@@ -150,7 +145,7 @@ public class FolderSyncTests : IDisposable
 
         await _processor.RunOnceAsync();
 
-        var after = await _vault.Folders.AsNoTracking().SingleAsync();
+        var after = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("pending", after.SyncStatus);
         Assert.Equal("create", after.PendingOp);   // 失败不能把操作字段吞掉
         Assert.Equal(1, after.RetryCount);
@@ -172,7 +167,7 @@ public class FolderSyncTests : IDisposable
 
         await _folders.Rename(folder.Id.ToString(), "新名字");
 
-        var queued = await _vault.Folders.AsNoTracking().SingleAsync();
+        var queued = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("pending", queued.SyncStatus);
         // 这一条就是"文件夹没有队列"的根：以前只改 SyncStatus，不落 PendingOp，
         // 队列元素根本认不出该 update 还是 create。
@@ -186,7 +181,7 @@ public class FolderSyncTests : IDisposable
         Assert.Equal(1, outcome.Folders);
         Assert.Equal((folder.Id.ToString(), "新名字"), Assert.Single(_client.UpdatedFolders));
 
-        var after = await _vault.Folders.AsNoTracking().SingleAsync();
+        var after = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("synced", after.SyncStatus);
         Assert.Null(after.PendingOp);
         Assert.Equal(0, after.RetryCount);
@@ -206,7 +201,7 @@ public class FolderSyncTests : IDisposable
         // 推送失败不再抛错：与条目一致，排队等后台重试（乐观删除）
         await _folders.Delete(folder.Id.ToString());
 
-        var queued = await _vault.Folders.AsNoTracking().SingleAsync();
+        var queued = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("pending", queued.SyncStatus);
         Assert.Equal("delete", queued.PendingOp);
 
@@ -221,9 +216,9 @@ public class FolderSyncTests : IDisposable
 
         Assert.Equal(1, outcome.Folders);
         Assert.Equal(new[] { folder.Id.ToString() }, _client.DeletedFolderIds);
-        Assert.Empty(await _vault.Folders.AsNoTracking().ToListAsync());
+        Assert.Empty(await _vault.GetAllFoldersAsync());
         // 引用它的条目回到"无文件夹"，缓存里也要清掉
-        Assert.Null((await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == inside.Id)).FolderId);
+        Assert.Null((await _vault.FindCipherAsync(inside.Id))!.FolderId);
         Assert.DoesNotContain(await _folders.List(), f => f.Name == "服务器上的");
     }
 
@@ -237,7 +232,7 @@ public class FolderSyncTests : IDisposable
 
         // 服务器根本不知道它存在 → 不许推 delete（推了只会拿到 404 然后永远重试一个不存在的 ID）
         Assert.Empty(_client.DeletedFolderIds);
-        Assert.False(await _vault.Folders.AnyAsync());
+        Assert.Empty(await _vault.GetAllFoldersAsync());
     }
 
     // ───────────────────────── 新建条目时带文件夹 ─────────────────────────
@@ -262,7 +257,7 @@ public class FolderSyncTests : IDisposable
         var onServer = FakeBitwardenClient.DecodeBody(Assert.Single(_client.CreatedBodies), EncKey, MacKey);
         Assert.Equal(folder.Id, onServer.FolderId);
 
-        var local = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == Guid.Parse(r.Id));
+        var local = (await _vault.FindCipherAsync(Guid.Parse(r.Id)))!;
         Assert.Equal(folder.Id, local.FolderId);
     }
 
@@ -276,7 +271,7 @@ public class FolderSyncTests : IDisposable
 
         var r = await _folders.Create("断网时建的");
 
-        var queued = await _vault.Folders.AsNoTracking().SingleAsync();
+        var queued = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal(r.Id, queued.Id.ToString());
         Assert.Equal("pending", queued.SyncStatus);
         Assert.Equal("create", queued.PendingOp);
@@ -295,7 +290,7 @@ public class FolderSyncTests : IDisposable
 
         await _folders.Rename(folder.Id.ToString(), "新名字");
 
-        var row = await _vault.Folders.AsNoTracking().SingleAsync();
+        var row = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("pending", row.SyncStatus);
         Assert.Equal("update", row.PendingOp);
         Assert.Equal("新名字", row.Name);
@@ -310,7 +305,7 @@ public class FolderSyncTests : IDisposable
 
         await _folders.Delete(folder.Id.ToString());
 
-        var row = await _vault.Folders.AsNoTracking().SingleAsync();
+        var row = Assert.Single(await _vault.GetAllFoldersAsync());
         Assert.Equal("pending", row.SyncStatus);
         Assert.Equal("delete", row.PendingOp);
         Assert.DoesNotContain(await _folders.List(), f => f.Id == folder.Id.ToString());

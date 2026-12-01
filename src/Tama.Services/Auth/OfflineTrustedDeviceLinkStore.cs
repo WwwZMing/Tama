@@ -12,13 +12,6 @@ namespace Tama.Services.Auth;
 public sealed class OfflineTrustedDeviceLinkStore
 {
     private const string PayloadPrefix = "offline-device-link-v1:";
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
 
     private readonly IBiometricService _bio;
     private readonly string _path;
@@ -68,7 +61,7 @@ public sealed class OfflineTrustedDeviceLinkStore
             var existing = file.Links.FirstOrDefault(link => link.SourceDeviceId == sourceDeviceId);
             if (existing is null)
             {
-                existing = new DeviceLinkRecord
+                existing = new OfflineDeviceLinkRecord
                 {
                     Id = Guid.NewGuid().ToString("N"),
                     SourceDeviceId = sourceDeviceId,
@@ -90,7 +83,7 @@ public sealed class OfflineTrustedDeviceLinkStore
 
     public async Task<TrustedDeviceRecoveryCode> Reveal(string linkId)
     {
-        DeviceLinkRecord? record;
+        OfflineDeviceLinkRecord? record;
         lock (_gate)
         {
             record = LoadCore().Links.FirstOrDefault(link => link.Id == linkId);
@@ -126,48 +119,31 @@ public sealed class OfflineTrustedDeviceLinkStore
         }
     }
 
-    private DeviceLinkFile LoadCore()
+    private OfflineDeviceLinkFile LoadCore()
     {
-        if (!File.Exists(_path)) return new DeviceLinkFile();
+        if (!File.Exists(_path)) return new OfflineDeviceLinkFile();
         try
         {
-            var file = JsonSerializer.Deserialize<DeviceLinkFile>(
-                File.ReadAllText(_path), JsonOptions);
-            return file is { Version: 1 } ? file : new DeviceLinkFile();
+            var file = JsonSerializer.Deserialize(
+                File.ReadAllText(_path), TamaServicesJsonContext.Default.OfflineDeviceLinkFile);
+            return file is { Version: 1 } ? file : new OfflineDeviceLinkFile();
         }
         catch
         {
-            return new DeviceLinkFile();
+            return new OfflineDeviceLinkFile();
         }
     }
 
-    private void SaveCore(DeviceLinkFile file)
+    private void SaveCore(OfflineDeviceLinkFile file)
     {
         var directory = Path.GetDirectoryName(_path)!;
         Directory.CreateDirectory(directory);
         var temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(file, JsonOptions));
+        File.WriteAllText(temp, JsonSerializer.Serialize(file, TamaServicesJsonContext.Default.OfflineDeviceLinkFile));
         File.Move(temp, _path, overwrite: true);
         DatabaseProtectionService.RestrictFileToCurrentUser(_path);
     }
 
-    private static TrustedDeviceLink ToPublic(DeviceLinkRecord link)
+    private static TrustedDeviceLink ToPublic(OfflineDeviceLinkRecord link)
         => new(link.Id, link.SourceDeviceId, link.SourceDeviceName, link.VaultTag, link.PairedAt);
-
-    private sealed class DeviceLinkFile
-    {
-        public int Version { get; set; } = 1;
-        public List<DeviceLinkRecord> Links { get; set; } = [];
-    }
-
-    private sealed class DeviceLinkRecord
-    {
-        public string Id { get; set; } = "";
-        public string SourceDeviceId { get; set; } = "";
-        public string SourceDeviceName { get; set; } = "";
-        public string VaultTag { get; set; } = "";
-        public DateTimeOffset PairedAt { get; set; }
-        public string MutualCode { get; set; } = "";
-        public string EncryptedPairingCode { get; set; } = "";
-    }
 }
