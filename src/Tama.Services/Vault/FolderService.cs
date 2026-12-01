@@ -6,7 +6,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Bitwarden;
-using Microsoft.EntityFrameworkCore;
 
 using Tama.Core.Exceptions;
 using Serilog;
@@ -41,9 +40,7 @@ public class FolderService : IFolderApi
         var result = new List<FolderDto>();
         var seen = new HashSet<Guid>();
 
-        var localFolders = await _dbVault.Folders.AsNoTracking().ToListAsync();
-        // 已经删掉、只等推送的那些：本地行要留到推成功才真删（删早了这次删除就丢了），
-        // 但**界面上一律当它不存在**，否则用户点了删除、文件夹还在筛选项里杵着。
+        var localFolders = await _dbVault.GetAllFoldersAsync();
         var deleting = localFolders.Where(f => f.IsPendingDelete).Select(f => f.Id).ToHashSet();
 
         foreach (var f in localFolders)
@@ -53,14 +50,14 @@ public class FolderService : IFolderApi
         }
 
         var account = !string.IsNullOrEmpty(accountId)
-            ? await _db.Accounts.FindAsync(accountId)
-            : await _db.Accounts.FirstOrDefaultAsync(a => a.Type == "bitwarden");
+            ? await _db.FindAccountAsync(accountId)
+            : await _db.FindFirstAccountByTypeAsync("bitwarden");
         if (account != null)
         {
-            var cache = await _db.SyncCaches.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == account.Id);
+            var cache = await _db.FindSyncCacheByAccountIdAsync(account.Id);
             if (cache != null)
             {
-                var folders = JsonSerializer.Deserialize<List<BitwardenFolderResponse>>(cache.FoldersJson) ?? new();
+                var folders = JsonSerializer.Deserialize(cache.FoldersJson, TamaCompactJsonContext.Default.ListBitwardenFolderResponse) ?? new();
                 foreach (var f in folders)
                 {
                     // 缓存里还留着待删的文件夹（要等推成功才清），这里必须挡住，否则它会从缓存"复活"
@@ -90,26 +87,24 @@ public class FolderService : IFolderApi
                 var result = await _bitwarden.CreateFolderAsync(accessToken, name, encKey, macKey);
                 if (result != null)
                 {
-                    // 本地一致性：写入本地表 + 更新 SyncCache JSON，创建后立即可见（List 读 SyncCache）
-                    if (Guid.TryParse(result.Id, out var newFolderGuid) && !_dbVault.Folders.Any(f => f.Id == newFolderGuid))
+                    if (Guid.TryParse(result.Id, out var newFolderGuid) && !await _dbVault.FolderExistsAsync(newFolderGuid))
                     {
-                        _dbVault.Folders.Add(new Folder
+                        await _dbVault.UpsertFolderAsync(new Folder
                         {
                             Id = newFolderGuid,
                             Name = name,
                             SyncStatus = "synced",
                         });
-                        await _dbVault.SaveChangesAsync();
                     }
 
-                    var cache = await _db.SyncCaches.FirstOrDefaultAsync(c => c.AccountId == accountId);
+                    var cache = await _db.FindSyncCacheByAccountIdAsync(accountId);
                     if (cache != null)
                     {
-                        var folders = JsonSerializer.Deserialize<List<BitwardenFolderResponse>>(cache.FoldersJson) ?? new();
+                        var folders = JsonSerializer.Deserialize(cache.FoldersJson, TamaCompactJsonContext.Default.ListBitwardenFolderResponse) ?? new();
                         folders.RemoveAll(f => f.Id == result.Id);
                         folders.Add(new BitwardenFolderResponse { Id = result.Id, Name = name });
-                        cache.FoldersJson = JsonSerializer.Serialize(folders);
-                        await _db.SaveChangesAsync();
+                        cache.FoldersJson = JsonSerializer.Serialize(folders, TamaCompactJsonContext.Default.ListBitwardenFolderResponse);
+                        await _db.UpsertSyncCacheAsync(cache);
                     }
 
                     return new FolderCreateResponse(result.Id, name);
@@ -133,14 +128,13 @@ public class FolderService : IFolderApi
         // 这种行**必须**被队列消费掉：以前队列只查 Ciphers，于是"离线建的文件夹"永远只存在本机，
         // 界面上一切正常、云端却永远看不到它（连后来才登录 Bitwarden 也补不上去）。
         var localId = Guid.NewGuid();
-        _dbVault.Folders.Add(new Folder
+        await _dbVault.UpsertFolderAsync(new Folder
         {
             Id = localId,
             Name = name,
             SyncStatus = "pending",
             PendingOp = "create",
         });
-        await _dbVault.SaveChangesAsync();
         return new FolderCreateResponse(localId.ToString(), name);
     }
 
@@ -159,23 +153,23 @@ public class FolderService : IFolderApi
                 if (result)
                 {
                     // 本地一致性：更新本地表 + SyncCache JSON
-                    var local = await _dbVault.Folders.FindAsync(folderGuid);
+                    var local = await _dbVault.FindFolderAsync(folderGuid);
                     if (local != null && local.SyncStatus != "pending")
                     {
                         local.Name = name;
                         local.SyncStatus = "synced";
-                        await _dbVault.SaveChangesAsync();
+                        await _dbVault.UpsertFolderAsync(local);
                     }
 
-                    var cache = await _db.SyncCaches.FirstOrDefaultAsync(c => c.AccountId == accountId);
+                    var cache = await _db.FindSyncCacheByAccountIdAsync(accountId);
                     if (cache != null)
                     {
-                        var folders = JsonSerializer.Deserialize<List<BitwardenFolderResponse>>(cache.FoldersJson) ?? new();
+                        var folders = JsonSerializer.Deserialize(cache.FoldersJson, TamaCompactJsonContext.Default.ListBitwardenFolderResponse) ?? new();
                         var existing = folders.FirstOrDefault(f => f.Id == id);
                         if (existing != null) existing.Name = name;
                         else folders.Add(new BitwardenFolderResponse { Id = id, Name = name });
-                        cache.FoldersJson = JsonSerializer.Serialize(folders);
-                        await _db.SaveChangesAsync();
+                        cache.FoldersJson = JsonSerializer.Serialize(folders, TamaCompactJsonContext.Default.ListBitwardenFolderResponse);
+                        await _db.UpsertSyncCacheAsync(cache);
                     }
 
                     return;
@@ -183,7 +177,6 @@ public class FolderService : IFolderApi
             }
             catch (Exception ex)
             {
-                // 断网是抛异常而不是返回 false —— 接住它，走下面的排队分支（与条目一致）
                 Log.Warning(ex, "Folder rename push failed, queuing it");
             }
             finally
@@ -194,16 +187,13 @@ public class FolderService : IFolderApi
         }
 
         // 离线/无账号/推送失败：改本地行 + 落下操作字段，交给后台队列（PendingSyncProcessor）
-        var pending = await _dbVault.Folders.FindAsync(folderGuid) ?? throw new TamaException("Folder not found");
+        var pending = await _dbVault.FindFolderAsync(folderGuid) ?? throw new TamaException("Folder not found");
         pending.Name = name;
-        // ⚠ 只把 SyncStatus 改成 pending 是不够的：队列元素靠 PendingOp 才知道该做什么。
-        //   以前这里不落 PendingOp，"改名失败"的行于是永远没人认得出该 update 还是 create。
-        //   还没建上去的（create）保持 create——改名只是改这次创建的内容。
         if (pending.PendingOp != "create") pending.PendingOp = "update";
         if (pending.SyncStatus != "pending") pending.SyncStatus = "pending";
-        pending.RetryCount = 0;      // 用户重新编辑 = 新的推送意图，重置重试预算（与 Cipher 同口径）
+        pending.RetryCount = 0;
         pending.LastAttempt = null;
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertFolderAsync(pending);
     }
 
     public async Task Delete(string id)
@@ -211,11 +201,9 @@ public class FolderService : IFolderApi
         if (string.IsNullOrEmpty(id)) throw new TamaException("Id required");
         if (!Guid.TryParse(id, out var folderGuid)) throw new TamaException("Invalid folder id");
 
-        var folder = await _dbVault.Folders.FindAsync(folderGuid)
+        var folder = await _dbVault.FindFolderAsync(folderGuid)
             ?? throw new TamaException("Folder not found");
 
-        // 从没推上去过的本地文件夹（pending/create）：服务器根本不知道它存在，
-        // 硬推一次 delete 只会拿到 404 → 落成"永远重试一个不存在的 ID"。直接删本地。
         if (folder.SyncStatus != "synced" && folder.PendingOp == "create")
         {
             await RemoveLocallyAsync(null, folderGuid);
@@ -244,48 +232,30 @@ public class FolderService : IFolderApi
                 CryptographicOperations.ZeroMemory(macKey);
             }
 
-            // 推送没成功 → 排进队列等后台重试，**不再抛错**：
-            // 与条目一致（离线优先 + 乐观写入），用户看到的"删掉了"是真的（列表会滤掉它）。
             folder.SyncStatus = "pending";
             folder.PendingOp = "delete";
             folder.RetryCount = 0;
             folder.LastAttempt = null;
-            await _dbVault.SaveChangesAsync();
+            await _dbVault.UpsertFolderAsync(folder);
             return;
         }
 
-        // 纯本地库（没有关联账号）：本来就没有云端，直接删
         await RemoveLocallyAsync(null, folderGuid);
     }
 
-    /// <summary>
-    /// 本地把文件夹删干净：删行 + 引用它的条目回到"无文件夹" + 同步缓存里也去掉。
-    ///
-    /// <c>internal</c> 是因为它是两个调用方共用的：用户点删除（<see cref="Delete"/>），
-    /// 以及后台把删除推成功后收尾（<c>PendingSyncProcessor</c>）。缓存那一半**不能省**——
-    /// <see cref="List"/> 会把 SyncCache 里的文件夹并进结果，缓存不更新的话删掉的文件夹会"复活"。
-    /// </summary>
     internal async Task RemoveLocallyAsync(string? accountId, Guid id)
     {
-        var folder = await _dbVault.Folders.FindAsync(id);
-        if (folder != null) _dbVault.Folders.Remove(folder);
-
-        // Bitwarden 删除文件夹时引用它的 cipher 回到"无文件夹"（folderId = null）
-        var affected = await _dbVault.Ciphers
-            .Where(c => c.FolderId == id)
-            .ToListAsync();
-        foreach (var c in affected) c.FolderId = null;
-
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.DeleteFolderAsync(id);
+        await _dbVault.ClearFolderOnCiphersAsync(id);
 
         if (accountId == null) return;
-        var cache = await _db.SyncCaches.FirstOrDefaultAsync(c => c.AccountId == accountId);
+        var cache = await _db.FindSyncCacheByAccountIdAsync(accountId);
         if (cache != null)
         {
-            var folders = JsonSerializer.Deserialize<List<BitwardenFolderResponse>>(cache.FoldersJson) ?? new();
+            var folders = JsonSerializer.Deserialize(cache.FoldersJson, TamaCompactJsonContext.Default.ListBitwardenFolderResponse) ?? new();
             var updated = folders.Where(f => f.Id != id.ToString()).ToList();
-            cache.FoldersJson = JsonSerializer.Serialize(updated);
-            await _db.SaveChangesAsync();
+            cache.FoldersJson = JsonSerializer.Serialize(updated, TamaCompactJsonContext.Default.ListBitwardenFolderResponse);
+            await _db.UpsertSyncCacheAsync(cache);
         }
     }
 }

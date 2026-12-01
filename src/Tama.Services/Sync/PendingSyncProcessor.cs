@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Tama.Core.Interfaces;
 using Tama.Core.Models;
@@ -61,11 +60,7 @@ public class PendingSyncProcessor
     /// <summary>跑一轮。没有账号 / 没有待推送的东西时是廉价的空转。</summary>
     public async Task<PendingSyncOutcome> RunOnceAsync(CancellationToken ct = default)
     {
-        // ⚠ 账号必须 AsNoTracking：DecryptSensitiveFields 是**就地**把字段换成明文的，
-        //   被跟踪的实体一旦遇上任意一次 SaveChanges（本方法要写 SyncCache！）就会被**明文写回库**。
-        //   （这个坑以前就存在：AuthRefresh 结尾的 SaveChanges 会把 token 明文落库。）
-        var account = await _db.Accounts.AsNoTracking()
-            .FirstOrDefaultAsync(a => a.Type == "bitwarden" && !string.IsNullOrEmpty(a.DerivedEncKey), ct);
+        var account = await _db.FindFirstAccountByTypeAsync("bitwarden", requireDerivedEncKey: true, ct);
         if (account == null) return PendingSyncOutcome.None;
 
         byte[] encKey, macKey;
@@ -95,9 +90,6 @@ public class PendingSyncProcessor
             CryptographicOperations.ZeroMemory(macKey);
         }
 
-        await _dbVault.SaveChangesAsync(ct);
-        await _db.SaveChangesAsync(ct);
-
         if (ciphers + folders > 0)
             Log.Information("Pending sync round done: {Ciphers} ciphers, {Folders} folders", ciphers, folders);
 
@@ -108,16 +100,8 @@ public class PendingSyncProcessor
 
     private async Task<int> PushCiphersAsync(AccountData account, byte[] encKey, byte[] macKey, DateTime now, CancellationToken ct)
     {
-        var candidates = await _dbVault.Ciphers
-            .Where(c => c.SyncStatus == "pending" || c.SyncStatus == "failed")
-            .OrderBy(c => c.LastAttempt)
-            .Take(CandidatePool)
-            .ToListAsync(ct);
+        var candidates = await _dbVault.GetPendingOrFailedCiphersAsync(CandidatePool, ct);
 
-        // 取 pending **和 failed**：
-        //   · pending = 刚写下、还没试过或正在重试
-        //   · failed  = 重试超限过（UI 上要显性化），但**不是永久放弃**：以前 failed 被排除在查询
-        //     之外，等于把用户的修改永久留在本地推不上去，而且下一次拉取还会用服务器旧值把它覆盖掉。
         var pending = candidates.Where(c => SyncBackoff.IsDue(c, now)).Take(BatchSize).ToList();
         if (pending.Count == 0) return 0;
 
@@ -133,11 +117,15 @@ public class PendingSyncProcessor
                 {
                     if (await _bitwarden.TrashCipherAsync(account.AccessToken, cipher.Id.ToString()))
                     {
-                        _dbVault.Ciphers.Remove(cipher);
+                        await _dbVault.DeleteCipherAsync(cipher.Id, ct);
                         done++;
                         Log.Information("Synced delete for cipher {Id}", cipher.Id);
                     }
-                    else MarkFailed(cipher);
+                    else
+                    {
+                        MarkFailed(cipher);
+                        await _dbVault.UpsertCipherAsync(cipher, ct);
+                    }
                 }
                 else if (op == "create")
                 {
@@ -146,16 +134,17 @@ public class PendingSyncProcessor
                         Convert.ToBase64String(encKey), Convert.ToBase64String(macKey), body);
                     if (result != null && Guid.TryParse(result.Id, out var serverId))
                     {
-                        // 回写服务器 ID。⚠ 不能直接改主键（EF 不允许改已跟踪实体的键），
-                        // 必须删旧行 + 插新键的新行；见 Cipher.DeepCopyWithId 的注释。
                         var oldId = cipher.Id;
                         var remapped = cipher.DeepCopyWithId(serverId);
-                        _dbVault.Ciphers.Remove(cipher);
-                        _dbVault.Ciphers.Add(remapped);
+                        await _dbVault.ReplaceCipherKeyAsync(oldId, remapped, ct);
                         done++;
                         Log.Information("Synced create for cipher {OldId} -> {NewId}", oldId, serverId);
                     }
-                    else MarkFailed(cipher);
+                    else
+                    {
+                        MarkFailed(cipher);
+                        await _dbVault.UpsertCipherAsync(cipher, ct);
+                    }
                 }
                 else if (op == "update")
                 {
@@ -163,15 +152,18 @@ public class PendingSyncProcessor
                     if (await _bitwarden.UpdateCipherAsync(account.AccessToken, cipher.Id.ToString(), body))
                     {
                         MarkSynced(cipher);
+                        await _dbVault.UpsertCipherAsync(cipher, ct);
                         done++;
                         Log.Information("Synced update for cipher {Id}", cipher.Id);
                     }
-                    else MarkFailed(cipher);
+                    else
+                    {
+                        MarkFailed(cipher);
+                        await _dbVault.UpsertCipherAsync(cipher, ct);
+                    }
                 }
                 else
                 {
-                    // PendingOp 为空 = 队列元素缺操作字段。条目的每条写路径都会带上它，
-                    // 落到这里说明是别处写坏了数据 → 只记日志，不猜（猜错会把服务器上的内容搞乱）。
                     Log.Warning("Cipher {Id} is {Status} but has no PendingOp, skipping", cipher.Id, cipher.SyncStatus);
                 }
             }
@@ -179,6 +171,7 @@ public class PendingSyncProcessor
             {
                 Log.Warning(ex, "Failed to sync cipher {Id}", cipher.Id);
                 MarkFailed(cipher);
+                await _dbVault.UpsertCipherAsync(cipher, ct);
             }
         }
 
@@ -211,11 +204,7 @@ public class PendingSyncProcessor
 
     private async Task<int> PushFoldersAsync(AccountData account, byte[] encKey, byte[] macKey, DateTime now, CancellationToken ct)
     {
-        var candidates = await _dbVault.Folders
-            .Where(f => f.SyncStatus == "pending" || f.SyncStatus == "failed")
-            .OrderBy(f => f.LastAttempt)
-            .Take(CandidatePool)
-            .ToListAsync(ct);
+        var candidates = await _dbVault.GetPendingOrFailedFoldersAsync(CandidatePool, ct);
 
         var pending = candidates.Where(f => SyncBackoff.IsDue(f, now)).Take(BatchSize).ToList();
         if (pending.Count == 0) return 0;
@@ -225,8 +214,6 @@ public class PendingSyncProcessor
 
         foreach (var folder in pending)
         {
-            // PendingOp 为空的历史行：只可能是"改过名但推送失败"——旧的 Rename 分支只把 SyncStatus
-            // 改成 pending、没落操作字段。那种行的 Id 一定来自服务器（能改名说明它已存在），按 update 处理。
             var op = string.IsNullOrEmpty(folder.PendingOp) ? "update" : folder.PendingOp;
             try
             {
@@ -238,7 +225,11 @@ public class PendingSyncProcessor
                         done++;
                         Log.Information("Synced delete for folder {Id}", folder.Id);
                     }
-                    else MarkFailed(folder);
+                    else
+                    {
+                        MarkFailed(folder);
+                        await _dbVault.UpsertFolderAsync(folder, ct);
+                    }
                 }
                 else if (op == "create")
                 {
@@ -246,19 +237,18 @@ public class PendingSyncProcessor
                     if (result != null && Guid.TryParse(result.Id, out var serverId))
                     {
                         var localId = folder.Id;
-                        _dbVault.Folders.Remove(folder);
-                        _dbVault.Folders.Add(folder.DeepCopyWithId(serverId));
-
-                        // 指向它的条目必须跟着换 Id：不换的话它们全变成"指向一个不存在的文件夹"
-                        // （界面上显示未分类，而且下次推条目时会把那个本地 Guid 当 folderId 发给服务器）。
-                        var referencing = await _dbVault.Ciphers.Where(c => c.FolderId == localId).ToListAsync(ct);
-                        foreach (var c in referencing) c.FolderId = serverId;
+                        await _dbVault.ReplaceFolderKeyAsync(localId, folder.DeepCopyWithId(serverId), ct);
+                        var repointed = await _dbVault.ReassignFolderOnCiphersAsync(localId, serverId, ct);
 
                         done++;
                         Log.Information("Synced create for folder {OldId} -> {NewId} ({Refs} ciphers repointed)",
-                            localId, serverId, referencing.Count);
+                            localId, serverId, repointed);
                     }
-                    else MarkFailed(folder);
+                    else
+                    {
+                        MarkFailed(folder);
+                        await _dbVault.UpsertFolderAsync(folder, ct);
+                    }
                 }
                 else // update
                 {
@@ -268,16 +258,22 @@ public class PendingSyncProcessor
                         folder.PendingOp = null;
                         folder.RetryCount = 0;
                         folder.LastAttempt = null;
+                        await _dbVault.UpsertFolderAsync(folder, ct);
                         done++;
                         Log.Information("Synced update for folder {Id}", folder.Id);
                     }
-                    else MarkFailed(folder);
+                    else
+                    {
+                        MarkFailed(folder);
+                        await _dbVault.UpsertFolderAsync(folder, ct);
+                    }
                 }
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Failed to sync folder {Id}", folder.Id);
                 MarkFailed(folder);
+                await _dbVault.UpsertFolderAsync(folder, ct);
             }
         }
 

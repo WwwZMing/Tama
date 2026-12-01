@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Tama.Core.Contracts;
 
 /// <summary>
@@ -42,10 +44,27 @@ public interface IVaultImportApi
     /// （本地加密落库 + 有账号则推送，失败留 pending 由 SyncWorker 重试）。
     /// </summary>
     Task<VaultImportResponse> Import(byte[] file, VaultImportOptions? options = null);
+
+    /// <summary>
+    /// 统一 JSON 只读预览：自动识别 Tama JSON 备份（v1~v3）与 Bitwarden 明文 JSON，不落库、不抛异常。
+    /// </summary>
+    UnifiedImportPreview PreviewUnified(byte[] file);
+
+    /// <summary>
+    /// 统一 JSON 选择性导入：支持 Tama JSON 备份与 Bitwarden 明文 JSON，
+    /// 按 <see cref="VaultImportOptions"/> 分别控制密码条目、文件夹、通行密钥与去重策略。
+    /// </summary>
+    Task<VaultImportResponse> ImportUnified(byte[] file, VaultImportOptions? options = null);
 }
 
 public sealed record VaultImportOptions
 {
+    /// <summary>是否导入密码/笔记/银行卡/身份条目。默认 true；关掉后可仅导入通行密钥。</summary>
+    public bool ImportCiphers { get; init; } = true;
+
+    /// <summary>是否导入备份里的通行密钥（v3+）。默认 true。</summary>
+    public bool ImportPasskeys { get; init; } = true;
+
     /// <summary>
     /// 按备份里的文件夹名还原文件夹；已存在同名文件夹则复用（不重复建）。
     /// 默认 true。关掉则所有条目都进「未分类」。
@@ -81,6 +100,28 @@ public sealed record VaultImportPreview(
 
 /// <summary>预览里按类型统计的一项。<c>Type</c> 用中文标签（"登录"/"银行卡"…）便于直接展示。</summary>
 public sealed record VaultImportTypeCount(string Type, int Count);
+
+/// <summary>
+/// 统一 JSON 导入预览结果（支持 Tama 备份与 Bitwarden 明文 JSON）。
+/// <see cref="IsValid"/> 为 false 时仅 <see cref="Error"/> 有意义。
+/// </summary>
+public sealed record UnifiedImportPreview(
+    string Format,
+    string FormatLabel,
+    int Version,
+    string? Error,
+    int TotalCiphers,
+    IReadOnlyList<VaultImportTypeCount> Types,
+    IReadOnlyList<string> Folders,
+    int Passkeys,
+    DateTime? ExportedAt = null)
+{
+    [JsonIgnore]
+    public bool IsValid => string.IsNullOrEmpty(Error) && !string.IsNullOrEmpty(Format);
+
+    public static UnifiedImportPreview Failed(string error) =>
+        new("", "", 0, error, 0, Array.Empty<VaultImportTypeCount>(), Array.Empty<string>(), 0);
+}
 
 /// <summary>
 /// 导入结果。<c>Imported</c> + <c>Skipped</c> 等于备份里的条目总数——

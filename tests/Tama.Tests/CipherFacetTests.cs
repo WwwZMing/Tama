@@ -3,7 +3,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -30,54 +29,55 @@ public class CipherFacetTests : IDisposable
     {
         _conn = new SqliteConnection("DataSource=:memory:");
         _conn.Open();
-        var options = new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_conn).Options;
 
-        _dbSeed = new TamaDbContext(options);
-        _dbSeed.Database.EnsureCreated();
-        _dbSeed.Folders.Add(new Folder { Id = _work, Name = "Work" });
-        _dbSeed.Folders.Add(new Folder { Id = _personal, Name = "Personal" });
+        _dbSeed = new TamaDbContext(_conn);
+        _dbSeed.EnsureCreated();
+        _dbSeed.UpsertFoldersAsync(new[]
+        {
+            new Folder { Id = _work, Name = "Work" },
+            new Folder { Id = _personal, Name = "Personal" },
+        }).GetAwaiter().GetResult();
 
-        // c1：登录 + Work + 有 TOTP
-        _dbSeed.Ciphers.Add(new Cipher
+        _dbSeed.UpsertCiphersAsync(new[]
         {
-            Id = Guid.NewGuid(), Type = CipherType.Login, Name = "GitHub", FolderId = _work,
-            Login = new CipherLogin { Username = "octocat", Password = "p", Totp = "JBSWY3DPEHPK3PXP" },
-        });
-        // c2：登录 + Personal + 有通行密钥（Fido2 凭据）
-        // 这里刻意走真实的 EF 写入路径：Id 由写入方编号（复合主键 (CipherId, Id)），
-        // 模型一旦回退成 store-generated，这一行就会以
-        // "NOT NULL constraint failed: Fido2Credential.Id" 炸掉。
-        _dbSeed.Ciphers.Add(new Cipher
-        {
-            Id = _bankId, Type = CipherType.Login, Name = "Bank", FolderId = _personal,
-            Login = new CipherLogin { Username = "me" },
-            Fido2Credentials = new List<Fido2Credential>
+            // c1：登录 + Work + 有 TOTP
+            new Cipher
             {
-                new() { Id = 0, CredentialId = "cred-1", RpId = "bank.example", KeyValue = "k" },
+                Id = Guid.NewGuid(), Type = CipherType.Login, Name = "GitHub", FolderId = _work,
+                Login = new CipherLogin { Username = "octocat", Password = "p", Totp = "JBSWY3DPEHPK3PXP" },
             },
-        });
-        // c3：笔记 + 未分类
-        _dbSeed.Ciphers.Add(new Cipher
-        {
-            Id = _noteId, Type = CipherType.SecureNote, Name = "Note", FolderId = null,
-            SecureNote = new CipherNote { Text = "hello" },
-        });
-        // c4：银行卡 + Personal
-        _dbSeed.Ciphers.Add(new Cipher
-        {
-            Id = _visaId, Type = CipherType.Card, Name = "Visa", FolderId = _personal,
-            Card = new CipherCard { CardholderName = "ME", Number = "4111" },
-        });
-        // c5：已删除，任何时候都不该出现
-        _dbSeed.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(), Type = CipherType.Login, Name = "Gone",
-            DeletedAt = DateTime.UtcNow, Login = new CipherLogin { Totp = "AAAA" },
-        });
-        _dbSeed.SaveChanges();
+            // c2：登录 + Personal + 有通行密钥（Fido2 凭据）
+            new Cipher
+            {
+                Id = _bankId, Type = CipherType.Login, Name = "Bank", FolderId = _personal,
+                Login = new CipherLogin { Username = "me" },
+                Fido2Credentials = new List<Fido2Credential>
+                {
+                    new() { Id = 0, CredentialId = "cred-1", RpId = "bank.example", KeyValue = "k" },
+                },
+            },
+            // c3：笔记 + 未分类
+            new Cipher
+            {
+                Id = _noteId, Type = CipherType.SecureNote, Name = "Note", FolderId = null,
+                SecureNote = new CipherNote { Text = "hello" },
+            },
+            // c4：银行卡 + Personal
+            new Cipher
+            {
+                Id = _visaId, Type = CipherType.Card, Name = "Visa", FolderId = _personal,
+                Card = new CipherCard { CardholderName = "ME", Number = "4111" },
+            },
+            // c5：已删除，任何时候都不该出现
+            new Cipher
+            {
+                Id = Guid.NewGuid(), Type = CipherType.Login, Name = "Gone",
+                DeletedAt = DateTime.UtcNow, Login = new CipherLogin { Totp = "AAAA" },
+            },
+        }).GetAwaiter().GetResult();
 
-        // 查询用另一个上下文：避免被种子数据的跟踪状态影响
-        _db = new TamaDbContext(options);
+        // 查询用另一个上下文：避免被种子数据的状态影响
+        _db = new TamaDbContext(_conn);
         _svc = new CipherService(_db, null!, null!);
     }
 
@@ -235,12 +235,11 @@ public class CipherFacetTests : IDisposable
     public async Task Cipher_With_Unknown_Folder_Counts_As_Unfiled()
     {
         var dangling = Guid.NewGuid();
-        _dbSeed.Ciphers.Add(new Cipher
+        await _dbSeed.UpsertCipherAsync(new Cipher
         {
             Id = Guid.NewGuid(), Type = CipherType.Login, Name = "组织条目", FolderId = dangling,
             Login = new CipherLogin { Username = "u" },
         });
-        _dbSeed.SaveChanges();
 
         var all = await _svc.Search(new CipherSearchRequest());
 

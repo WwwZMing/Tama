@@ -7,7 +7,6 @@ using Tama.Data.Database;
 using Tama.Services.Bitwarden;
 using Tama.Services.Sync;
 using Tama.Services.Vault;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -213,7 +212,7 @@ public class AuthService : IAuthApi
         // 没有增量参数，每次都给全量快照（见 BitwardenApiClient.FetchAndDecryptSyncAsync 的注释）。
         // 它现在的唯一作用是"游标下限"：让下一次 maxRevisionDate 不会比上一次更小（防回退）。
         // SyncCache 的另一个身份是**上一份 payload 的缓存**（Passkey/Watchtower/FolderService 读它）。
-        var existingCache = await _db.SyncCaches.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == req.AccountId);
+        var existingCache = await _db.FindSyncCacheByAccountIdAsync(req.AccountId);
         var lastSync = existingCache?.SyncedAt;
 
         var (result, failure) = await TrySyncAsync(req, lastSync);
@@ -252,7 +251,11 @@ public class AuthService : IAuthApi
         var unchanged = 0;
         var skipped = new List<string>();
 
-        // 写入本地 Ciphers 表
+        // 一次性读取现有条目和文件夹索引，批量事务落库（大幅减少单条往返）
+        var localCiphersById = (await _dbVault.GetAllCiphersAsync()).ToDictionary(c => c.Id);
+        var ciphersToUpsert = new List<Cipher>();
+        var ciphersToDelete = new List<Guid>();
+
         var serverCipherIds = new HashSet<Guid>();
         foreach (var serverCipher in result.Ciphers)
         {
@@ -265,41 +268,22 @@ public class AuthService : IAuthApi
 
             if (serverCipher.DeletedDate.HasValue)
             {
-                // 服务器已删除 → 本地也删除，但**只删"已同步"的**：
-                // pending/failed 都意味着本地有还没推上去的改动，绝不能被服务端状态抹掉
-                var existing = await _dbVault.Ciphers.FindAsync(serverGuid);
-                if (existing != null && existing.SyncStatus == "synced")
+                if (localCiphersById.TryGetValue(serverGuid, out var existing) && existing.SyncStatus == "synced")
                 {
-                    _dbVault.Ciphers.Remove(existing);
+                    ciphersToDelete.Add(serverGuid);
                     removed++;
                 }
                 continue;
             }
 
             var cipherId = serverGuid;
-            var local = await _dbVault.Ciphers.FindAsync(cipherId);
+            localCiphersById.TryGetValue(cipherId, out var local);
 
             if (local != null && local.SyncStatus != "synced")
             {
-                // 本地有还没推上去的改动（pending 排队中，或 failed 已经重试到放弃）→ 整条跳过。
-                // ⚠ 这里必须是 != "synced" 而不是 == "pending"：写成只认 pending 的话，
-                //   worker 重试 5 次后置成 failed 的条目会被下一次拉取**静默用服务器旧值覆盖**，
-                //   用户改了很多次没推上去的那次修改就此消失（而且 UI 上什么都看不出来）。
                 continue;
             }
 
-            // 一行都没变的条目不必重写。RevisionDate 是 Bitwarden 的"内容版本号"，
-            // 而 ApplyRemote 每次都把它落在本地的 UpdatedAt 上 —— 两者相等就意味着
-            // 服务器上那份与本地这份是同一个版本，重写一遍只是把同样的值再写一次。
-            // 实测这一次全表重写要 162–507ms（198 条），所以省下来的正是这部分；
-            // 附带好处：Updated 从"每次都 198"变成**真实的变化计数**，定时轮询据此决定要不要提示用户。
-            // ⚠ 这条跳过的前提是"已同步的行与服务器一致"（本地有改动一定是 pending/failed，
-            //   上面那条豁免已经把它们挑走了）。比较不相等时照旧走重写，所以宁可比不出来也不会写坏。
-            // ⚠⚠ 但"同一个 RevisionDate"**不等于"本地这份不缺东西"**：本地那份是哪个版本的代码写的
-            //   是另一件事。旧版本的内联映射只填 Login/Notes（卡片/自定义字段/通行密钥全丢），
-            //   而跳过逻辑与 CipherMapper 是同一个提交进来的 → 老库从此永远修不好
-            //   （实测症状：主页面「通行密钥」筛选恒为 0、点不动）。所以这里再问一句
-            //   LocalIsMissingData：缺了服务器有的段落就照旧重写一遍。
             if (local != null && local.UpdatedAt == serverCipher.RevisionDate
                 && !CipherMapper.LocalIsMissingData(local, serverCipher))
             {
@@ -307,8 +291,6 @@ public class AuthService : IAuthApi
                 continue;
             }
 
-            // 本地模型装不下的条目（身份信息的多段地址等）不拉：拉下来之后任何一次编辑/收藏
-            // 都会按本地那副残缺形状推回服务器，等于静默压扁用户数据。跳过并如实报数。
             if (!CipherMapper.CanStoreLocally(serverCipher))
             {
                 skipped.Add(serverCipher.Name ?? serverCipher.Id);
@@ -317,39 +299,35 @@ public class AuthService : IAuthApi
                 continue;
             }
 
-            // 四种类型 + 自定义字段 + 通行密钥的映射全在 CipherMapper 里（此前这里只填 Login）
             var cipher = local ?? new Cipher { Id = cipherId };
             CipherMapper.ApplyRemote(cipher, serverCipher);
-            if (local == null)
-            {
-                _dbVault.Ciphers.Add(cipher);
-                imported++;
-            }
-            else
-            {
-                updated++;
-            }
+            ciphersToUpsert.Add(cipher);
+            if (local == null) imported++;
+            else updated++;
         }
 
-        // 清理孤儿：服务器完整快照里没有的本地条目（已在服务器上硬删/移出组织）。
-        // IsFullSync 由 API 客户端给，含义是"这份 payload 是完整快照"；现在每次同步都是全量，
-        // 所以这里每次都会跑通——这正是修掉"服务端删掉的条目永远留在本地"的地方。
-        // 只删 SyncStatus == "synced" 的，本地未推送的改动一律不动。
         if (result.IsFullSync)
         {
-            var orphans = await _dbVault.Ciphers
+            var orphans = localCiphersById.Values
                 .Where(c => !serverCipherIds.Contains(c.Id) && c.SyncStatus == "synced")
-                .ToListAsync();
+                .Select(c => c.Id)
+                .ToList();
             if (orphans.Count > 0)
             {
-                _dbVault.Ciphers.RemoveRange(orphans);
-                removed += orphans.Count;   // 也算"删除"：不然报告写"删除 0"而本地其实少了一批，是骗人的
+                ciphersToDelete.AddRange(orphans);
+                removed += orphans.Count;
                 Log.Information("Removed {Count} orphan ciphers absent from server snapshot (full sync)", orphans.Count);
             }
         }
 
-        // 写入本地 Folders 表。sync 响应的 folders 字段始终全量（服务器行为），
-        // 因此"服务器没有的本地文件夹 → 删除"在任何同步下都安全；跳过 pending（离线创建未推送）
+        if (ciphersToDelete.Count > 0)
+            await _dbVault.DeleteCiphersAsync(ciphersToDelete);
+        if (ciphersToUpsert.Count > 0)
+            await _dbVault.UpsertCiphersAsync(ciphersToUpsert);
+
+        // 写入本地 Folders 表
+        var localFoldersById = (await _dbVault.GetAllFoldersAsync()).ToDictionary(f => f.Id);
+        var foldersToUpsert = new List<Folder>();
         var serverFolderIds = new HashSet<Guid>();
         foreach (var serverFolder in result.Folders)
         {
@@ -359,10 +337,9 @@ public class AuthService : IAuthApi
                 continue;
             }
             serverFolderIds.Add(serverFolderGuid);
-            var existing = await _dbVault.Folders.FindAsync(serverFolderGuid);
-            if (existing == null)
+            if (!localFoldersById.TryGetValue(serverFolderGuid, out var existing))
             {
-                _dbVault.Folders.Add(new Folder
+                foldersToUpsert.Add(new Folder
                 {
                     Id = serverFolderGuid,
                     Name = serverFolder.Name,
@@ -373,55 +350,34 @@ public class AuthService : IAuthApi
             {
                 existing.Name = serverFolder.Name;
                 existing.SyncStatus = "synced";
+                foldersToUpsert.Add(existing);
             }
         }
 
-        var orphanFolders = await _dbVault.Folders
+        var orphanFolders = localFoldersById.Values
             .Where(f => !serverFolderIds.Contains(f.Id) && f.SyncStatus != "pending")
-            .ToListAsync();
+            .Select(f => f.Id)
+            .ToList();
         if (orphanFolders.Count > 0)
         {
-            _dbVault.Folders.RemoveRange(orphanFolders);
+            await _dbVault.DeleteFoldersAsync(orphanFolders);
             Log.Information("Removed {Count} folders absent from server sync", orphanFolders.Count);
         }
+        if (foldersToUpsert.Count > 0)
+            await _dbVault.UpsertFoldersAsync(foldersToUpsert);
 
-        await _dbVault.SaveChangesAsync();
-        // 刷新 SyncCache：① 存下这份 payload 供 Passkey/Watchtower/FolderService 复用；
-        // ② 记一个**防回退**的 SyncedAt（服务器 revisionDate 的最大值，落成本地时钟也无妨，
-        //    因为它只作为下次 maxRevisionDate 的下限，不决定"从哪里开始拉"）。
+        // 刷新 SyncCache
         var nextCursor = result.MaxRevisionDate ?? lastSync ?? DateTime.UtcNow;
-        if (existingCache == null)
-        {
-            var newCache = new SyncCache { AccountId = req.AccountId };
-            _db.SyncCaches.Add(newCache);
-            newCache.CiphersJson = JsonSerializer.Serialize(result.Ciphers);
-            newCache.FoldersJson = JsonSerializer.Serialize(result.Folders);
-            newCache.SyncedAt = nextCursor;
-        }
-        else
-        {
-            var trackedCache = await _db.SyncCaches.FindAsync(existingCache.AccountId);
-            if (trackedCache != null)
-            {
-                trackedCache.CiphersJson = JsonSerializer.Serialize(result.Ciphers);
-                trackedCache.FoldersJson = JsonSerializer.Serialize(result.Folders);
-                trackedCache.SyncedAt = nextCursor;
-            }
-        }
+        var cacheToSave = existingCache ?? new SyncCache { AccountId = req.AccountId };
+        cacheToSave.CiphersJson = JsonSerializer.Serialize(result.Ciphers, TamaCompactJsonContext.Default.ListBitwardenCipherResponse);
+        cacheToSave.FoldersJson = JsonSerializer.Serialize(result.Folders, TamaCompactJsonContext.Default.ListBitwardenFolderResponse);
+        cacheToSave.SyncedAt = nextCursor;
+        await _db.UpsertSyncCacheAsync(cacheToSave);
 
-        // Watchtower 缓存随同步失效：报告要按条目算（HIBP 要发网络请求），
-        // **只在这次同步真的改了东西时**才丢掉它 —— 定时轮询每 10 分钟拉一次，
-        // 若无条件失效，用户每次打开"安全卫士"都要重算一遍整库，慢得莫名其妙。
         if (imported + updated + removed > 0)
         {
-            var wtCache = await _db.WatchtowerReports.FindAsync(req.AccountId);
-            if (wtCache != null)
-            {
-                _db.WatchtowerReports.Remove(wtCache);
-            }
+            await _db.DeleteWatchtowerReportAsync(req.AccountId);
         }
-
-        await _db.SaveChangesAsync();
 
         Log.Information("Vault sync done in {Ms}ms: {Imported} imported, {Updated} updated, {Removed} removed, {Unchanged} unchanged, {Skipped} skipped",
             syncWatch.ElapsedMilliseconds, imported, updated, removed, unchanged, skipped.Count);
@@ -521,7 +477,7 @@ public class AuthService : IAuthApi
 
     public async Task<List<AccountSummaryDto>> Accounts()
     {
-        var accounts = await _db.Accounts.AsNoTracking().ToListAsync();
+        var accounts = await _db.GetAllAccountsAsync();
         return accounts.Select(a => new AccountSummaryDto(
             a.Id, a.Email, a.Type, a.ServerUrl,
             !string.IsNullOrEmpty(a.AccessToken),
@@ -547,19 +503,16 @@ public class AuthService : IAuthApi
             KdfIterations = req.KdfIterations,
         };
         _dbKeyService.UseKey(key => account.EncryptSensitiveFields(key));
-        _db.Accounts.Add(account);
-        await _db.SaveChangesAsync();
+        await _db.UpsertAccountAsync(account);
         return new AuthAddAccountResponse(account.Id);
     }
 
     public async Task DeleteAccount(string accountId)
     {
-        var account = await _db.Accounts.FindAsync(accountId);
+        var account = await _db.FindAccountAsync(accountId);
         if (account == null) throw new TamaException("Account not found");
 
-        _db.Accounts.Remove(account);
-        var caches = await _db.SyncCaches.Where(c => c.AccountId == accountId).ToListAsync();
-        _db.SyncCaches.RemoveRange(caches);
-        await _db.SaveChangesAsync();
+        await _db.DeleteAccountAsync(accountId);
+        await _db.DeleteSyncCachesByAccountIdAsync(accountId);
     }
 }

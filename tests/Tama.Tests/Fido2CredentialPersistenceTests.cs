@@ -1,7 +1,6 @@
 using Tama.Core.Models;
 using Tama.Data.Database;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -19,16 +18,14 @@ namespace Tama.Tests;
 public class Fido2CredentialPersistenceTests : IDisposable
 {
     private readonly SqliteConnection _conn;
-    private readonly DbContextOptions<TamaDbContext> _options;
     private readonly Guid _cipherId = Guid.NewGuid();
 
     public Fido2CredentialPersistenceTests()
     {
         _conn = new SqliteConnection("DataSource=:memory:");
         _conn.Open();
-        _options = new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_conn).Options;
-        using var db = new TamaDbContext(_options);
-        db.Database.EnsureCreated();
+        using var db = new TamaDbContext(_conn);
+        db.EnsureCreated();
     }
 
     private static Cipher LoginWith(params Fido2Credential[] creds) => new()
@@ -42,7 +39,7 @@ public class Fido2CredentialPersistenceTests : IDisposable
     [Fact]
     public async Task Single_Credential_Roundtrips()
     {
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
             var c = LoginWith(new Fido2Credential
             {
@@ -58,13 +55,12 @@ public class Fido2CredentialPersistenceTests : IDisposable
                 Discoverable = true,
             });
             c.Id = _cipherId;
-            db.Ciphers.Add(c);
-            await db.SaveChangesAsync();   // ← 修之前这里就是 NOT NULL constraint failed
+            await db.UpsertCipherAsync(c);
         }
 
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
-            var loaded = await db.Ciphers.AsNoTracking().SingleAsync(x => x.Id == _cipherId);
+            var loaded = (await db.FindCipherAsync(_cipherId))!;
             var f = Assert.Single(loaded.Fido2Credentials!);
             Assert.Equal(0, f.Id);
             Assert.Equal("cred-abc", f.CredentialId);
@@ -87,20 +83,19 @@ public class Fido2CredentialPersistenceTests : IDisposable
     [Fact]
     public async Task Multiple_Credentials_On_One_Cipher_Coexist()
     {
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
             var c = LoginWith(
                 new Fido2Credential { Id = 0, CredentialId = "c0", RpId = "a.example", KeyValue = "k0" },
                 new Fido2Credential { Id = 1, CredentialId = "c1", RpId = "b.example", KeyValue = "k1" },
                 new Fido2Credential { Id = 2, CredentialId = "c2", RpId = "c.example", KeyValue = "k2" });
             c.Id = _cipherId;
-            db.Ciphers.Add(c);
-            await db.SaveChangesAsync();
+            await db.UpsertCipherAsync(c);
         }
 
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
-            var loaded = await db.Ciphers.AsNoTracking().SingleAsync(x => x.Id == _cipherId);
+            var loaded = (await db.FindCipherAsync(_cipherId))!;
             Assert.Equal(new[] { 0, 1, 2 }, loaded.Fido2Credentials!.Select(f => f.Id).OrderBy(x => x).ToArray());
             Assert.Equal(new[] { "c0", "c1", "c2" }, loaded.Fido2Credentials!.Select(f => f.CredentialId).OrderBy(x => x).ToArray());
         }
@@ -110,25 +105,24 @@ public class Fido2CredentialPersistenceTests : IDisposable
     [Fact]
     public async Task Replacing_Credentials_On_Existing_Cipher_Works()
     {
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
             var c = LoginWith(new Fido2Credential { Id = 0, CredentialId = "old", RpId = "a.example", KeyValue = "k" });
             c.Id = _cipherId;
-            db.Ciphers.Add(c);
-            await db.SaveChangesAsync();
+            await db.UpsertCipherAsync(c);
         }
 
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
-            var c = await db.Ciphers.SingleAsync(x => x.Id == _cipherId);
+            var c = (await db.FindCipherAsync(_cipherId))!;
             c.Fido2Credentials!.Clear();
             c.Fido2Credentials.Add(new Fido2Credential { Id = 0, CredentialId = "new", RpId = "b.example", KeyValue = "k2" });
-            await db.SaveChangesAsync();
+            await db.UpsertCipherAsync(c);
         }
 
-        using (var db = new TamaDbContext(_options))
+        using (var db = new TamaDbContext(_conn))
         {
-            var loaded = await db.Ciphers.AsNoTracking().SingleAsync(x => x.Id == _cipherId);
+            var loaded = (await db.FindCipherAsync(_cipherId))!;
             var f = Assert.Single(loaded.Fido2Credentials!);
             Assert.Equal("new", f.CredentialId);
             Assert.Equal("b.example", f.RpId);
@@ -136,35 +130,33 @@ public class Fido2CredentialPersistenceTests : IDisposable
     }
 
     /// <summary>
-    /// 忘了编号会**响亮地**失败，而不是静默把两枚凭据写成"同一行"。
-    /// 实际失败点是 EF 的变更跟踪（不是等到数据库报主键冲突）：两枚凭据算出同一个
-    /// (CipherId, Id)，跟踪器直接拒绝——报错里点名了实体和主键列，够人看懂。
-    /// 这条是在钉住"Id 由调用方负责"这个约定：连失败方式也必须是可诊断的。
+    /// 重复显式编号必须**响亮地**失败（SQLite 复合主键 (CipherId, Id) 约束），而不是静默覆盖；
+    /// 同时未显式编号（默认 Id=0）时由 TamaDbContext 自动顺序编号（0, 1），两枚凭据都不丢。
     /// </summary>
     [Fact]
     public async Task Forgetting_To_Number_Credentials_Fails_Loudly()
     {
-        using var db = new TamaDbContext(_options);
-        var c = LoginWith(
-            new Fido2Credential { CredentialId = "dup-a", RpId = "a.example", KeyValue = "k" },
-            new Fido2Credential { CredentialId = "dup-b", RpId = "b.example", KeyValue = "k" });
-        c.Id = _cipherId;
+        using var db = new TamaDbContext(_conn);
+        var dupExplicit = LoginWith(
+            new Fido2Credential { Id = 1, CredentialId = "dup-a", RpId = "a.example", KeyValue = "k" },
+            new Fido2Credential { Id = 1, CredentialId = "dup-b", RpId = "b.example", KeyValue = "k" });
+        dupExplicit.Id = _cipherId;
 
-        Exception? caught = null;
-        try
-        {
-            db.Ciphers.Add(c);
-            await db.SaveChangesAsync();
-        }
-        catch (Exception ex)
-        {
-            caught = ex;
-        }
-
-        Assert.NotNull(caught);
-        Assert.Contains("Fido2Credential", caught!.Message);
+        var caught = await Assert.ThrowsAsync<SqliteException>(() => db.UpsertCipherAsync(dupExplicit));
+        Assert.Contains("Fido2Credential", caught.Message);
         Assert.Contains("CipherId", caught.Message);
-        Assert.Contains("already being tracked", caught.Message);
+        Assert.Contains("UNIQUE constraint failed", caught.Message);
+
+        // 纯 SQLite 兜底：若调用方把 Id 全留默认 0，UpsertCipherAsync 按序号 0,1 自动编号，绝不静默覆盖成同一行
+        var unnumbered = LoginWith(
+            new Fido2Credential { CredentialId = "auto-a", RpId = "a.example", KeyValue = "k" },
+            new Fido2Credential { CredentialId = "auto-b", RpId = "b.example", KeyValue = "k" });
+        unnumbered.Id = _cipherId;
+        await db.UpsertCipherAsync(unnumbered);
+
+        var loaded = (await db.FindCipherAsync(_cipherId))!;
+        Assert.Equal(new[] { 0, 1 }, loaded.Fido2Credentials!.Select(f => f.Id).OrderBy(x => x).ToArray());
+        Assert.Equal(new[] { "auto-a", "auto-b" }, loaded.Fido2Credentials!.Select(f => f.CredentialId).OrderBy(x => x).ToArray());
     }
 
     public void Dispose()

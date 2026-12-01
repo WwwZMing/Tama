@@ -11,6 +11,13 @@ publish/
 # Android 打包产物（构建脚本落在项目目录里，单个几十 MB）
 *.apk
 *.idsig
+apps/Tama.Android/.gradle/
+apps/Tama.Android/.idea/
+apps/Tama.Android/local.properties
+apps/Tama.Android/build/
+apps/Tama.Android/app/build/
+apps/Tama.Android/app/.cxx/
+apps/Tama.Android/app/src/main/jniLibs/
 
 # 数据库（-shm / -wal 是 SQLite 的边车文件）
 *.db

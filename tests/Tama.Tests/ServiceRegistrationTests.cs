@@ -4,7 +4,7 @@ using Tama.Data.Database;
 using Tama.Services;
 using Tama.Services.Biometric;
 using Tama.Services.Bridge;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Tama.Tests;
@@ -25,9 +25,9 @@ public class ServiceRegistrationTests
         var services = new ServiceCollection();
         services.AddLogging();
 
-        // 宿主负责：DbContext（这里用不开连接的 SQLite 路径，仅需能构造）
-        services.AddDbContext<TamaDbContext>(o => o.UseSqlite("Data Source=:memory:"));
-        services.AddDbContext<AuthDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        // 宿主负责：DbContext（这里用不开连接的内存 SQLite，仅需能构造）
+        services.AddScoped(_ => new TamaDbContext(new SqliteConnection("Data Source=:memory:")));
+        services.AddScoped(_ => new AuthDbContext(new SqliteConnection("Data Source=:memory:")));
 
         // 宿主负责：平台能力（无平台实现时用 Null 降级）
         services.AddSingleton<IBiometricService, NullBiometricService>();

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tama 核心逻辑库 NativeAOT C ABI 桥接层（libtama_core.so / tama_core.dll）。
+
+    定位：
+      · 对 Android Kotlin/JNI 与未来 Flutter dart:ffi 暴露统一的零反射 C ABI（tama_core.h）；
+      · 无 Avalonia / 无 Xamarin (.NET Android) / 无 EF Core，毫秒级无头冷启动；
+      · 构建 Android arm64 .so：
+          dotnet publish src/Tama.NativeBridge -c Release -r linux-bionic-arm64 -p:NativeLib=Shared -p:PublishAot=true
+      · 构建 Windows x64 测试 .dll：
+          dotnet publish src/Tama.NativeBridge -c Release -r win-x64 -p:NativeLib=Shared -p:PublishAot=true
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+
+    <!-- Android Bionic 上没有桌面 ICU，启用 InvariantGlobalization 避免运行时缺 ICU 崩溃并大幅瘦身 -->
+    <InvariantGlobalization Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">true</InvariantGlobalization>
+
+    <!-- NativeAOT 在 linux-bionic 下会自动加 lib 前缀，AssemblyName=tama_core 即产出 libtama_core.so -->
+    <AssemblyName>tama_core</AssemblyName>
+
+    <StripSymbols Condition="'$(Configuration)' == 'Release'">true</StripSymbols>
+    <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</OptimizationPreference>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(NativeLib)' == 'Shared' And $(RuntimeIdentifier.StartsWith('linux-bionic'))">
+    <!-- 显式写入 SONAME 方便 CMake -ltama_core 链接，并按 Android 15+ 要求对齐 16KB ELF 页边界 -->
+    <LinkerArg Include="-Wl,-soname,libtama_core.so" />
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tama.Core\Tama.Core.csproj" />
+    <ProjectReference Include="..\Tama.Data\Tama.Data.csproj" />
+    <ProjectReference Include="..\Tama.Services\Tama.Services.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0-rc.3.26522.148" />
+  </ItemGroup>
+
+</Project>

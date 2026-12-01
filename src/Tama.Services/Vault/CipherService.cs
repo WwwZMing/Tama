@@ -7,7 +7,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Bitwarden;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 using Tama.Core.Exceptions;
@@ -44,31 +43,21 @@ public class CipherService : IVaultApi
 
     public async Task<CipherSearchResponse> Search(CipherSearchRequest? req)
     {
-        // 文本查询交给数据库（名称/用户名/URI/备注），分面筛选在内存里做。
-        // 为什么不用 N 条 SQL：分面计数要算"其它栏目都生效、但不含自己这一栏"的多组口径，
-        // 一栏一组就是四五条查询；本地库就几百条，一次取出来算清楚更省也更不容易错。
-        var query = _dbVault.Ciphers.AsNoTracking()
-            .Where(c => c.DeletedAt == null);
-
+        var allActive = await _dbVault.GetAllCiphersAsync(excludeDeleted: true);
+        IEnumerable<Cipher> filtered = allActive;
         if (!string.IsNullOrEmpty(req?.Query))
         {
-            var q = req.Query.ToLower();
-            query = query.Where(c =>
-                c.Name.ToLower().Contains(q) ||
-                (c.Login != null && c.Login.Username != null && c.Login.Username.ToLower().Contains(q)) ||
-                (c.Login != null && c.Login.Uris != null && c.Login.Uris.Any(u => u.ToLower().Contains(q))) ||
-                (c.Notes != null && c.Notes.ToLower().Contains(q))
+            var q = req.Query;
+            filtered = allActive.Where(c =>
+                c.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (c.Login?.Username?.Contains(q, StringComparison.OrdinalIgnoreCase) == true) ||
+                (c.Login?.Uris?.Any(u => u.Contains(q, StringComparison.OrdinalIgnoreCase)) == true) ||
+                (c.Notes?.Contains(q, StringComparison.OrdinalIgnoreCase) == true)
             );
         }
 
-        var baseSet = await query.ToListAsync();
-        // 已删待推送的文件夹一律当它不存在（它是"马上就不在了"的状态）：
-        // 放进筛选项里会让用户以为刚才那次删除没生效；引用它的条目同时会落进"未分类"，
-        // 与 CipherUi.FolderName / CipherService.IsUnfiled 对悬空 Id 的口径一致。
-        // ⚠ 不能写 f.IsPendingDelete —— 那是 C# 计算属性，EF 翻不成 SQL。
-        var folders = await _dbVault.Folders.AsNoTracking()
-            .Where(f => f.SyncStatus != "pending" || f.PendingOp != "delete")
-            .ToListAsync();
+        var baseSet = filtered.ToList();
+        var folders = await _dbVault.GetAllFoldersAsync(excludePendingDelete: true);
 
         var types = req?.Types is { Count: > 0 } ? req.Types : null;
         var folderIds = req?.FolderIds is { Count: > 0 } ? req.FolderIds : null;
@@ -134,9 +123,8 @@ public class CipherService : IVaultApi
     public async Task<CipherDto?> Get(string id)
     {
         if (!Guid.TryParse(id, out var guid)) return null;
-        var c = await _dbVault.Ciphers.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == guid && x.DeletedAt == null);
-        return c == null ? null : ToDto(c);
+        var c = await _dbVault.FindCipherAsync(guid);
+        return c == null || c.DeletedAt != null ? null : ToDto(c);
     }
 
     public async Task<CipherCreateResponse> Create(CreateCipherRequest req)
@@ -205,8 +193,7 @@ public class CipherService : IVaultApi
                 Hidden = f.Hidden,
             }).ToList(),
         };
-        _dbVault.Ciphers.Add(localCipher);
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertCipherAsync(localCipher);
         _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
 
         var keys = await _accounts.FindBitwardenAccount(req.AccountId);
@@ -219,15 +206,8 @@ public class CipherService : IVaultApi
                 var result = await _bitwarden.CreateCipherAsync(accessToken, Convert.ToBase64String(encKey), Convert.ToBase64String(macKey), body);
                 if (result != null)
                 {
-                    // 推送成功：把本地行换成服务器 ID
-                    // ⚠ 不能直接 `localCipher.Id = ...`：EF 不允许修改已跟踪实体的键属性，
-                    //   那样会在下一次 SaveChanges 上抛异常、被下面的 catch 吞掉 → 本地永远停在 pending
-                    //   → worker 再推一次 create → **云端出现重复条目**（实测就是这么发现的）。
-                    //   正确做法：删旧行 + 以新键插入一条内容完整的新行，同一个 SaveChanges 里完成。
                     var remapped = localCipher.DeepCopyWithId(Guid.Parse(result.Id));
-                    _dbVault.Ciphers.Remove(localCipher);
-                    _dbVault.Ciphers.Add(remapped);
-                    await _dbVault.SaveChangesAsync();
+                    await _dbVault.ReplaceCipherKeyAsync(localId, remapped);
                     Log.Information("Cipher create pushed: local {LocalId} -> server {ServerId}", localId, result.Id);
                     return new CipherCreateResponse(result.Id, req.Name, "synced");
                 }
@@ -266,7 +246,7 @@ public class CipherService : IVaultApi
             if (await _bitwarden.UpdateCipherAsync(accessToken, req.Id, body))
             {
                 MarkSynced(local);
-                await _dbVault.SaveChangesAsync();   // ← 必须落库：只改内存状态等于本地永远显示 pending
+                await _dbVault.UpsertCipherAsync(local);
             }
         }
         catch (Exception ex)
@@ -288,7 +268,6 @@ public class CipherService : IVaultApi
         var local = await GetTrackedOrThrow(id);
         if (local.Favorite == favorite)
         {
-            // 幂等：状态没变就别推了，也别把已同步的条目改成 pending
             return;
         }
 
@@ -298,7 +277,7 @@ public class CipherService : IVaultApi
         local.PendingOp = "update";
         local.RetryCount = 0;
         local.LastAttempt = null;
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertCipherAsync(local);
         _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
 
         var keys = await _accounts.FindBitwardenAccount(null);
@@ -311,7 +290,7 @@ public class CipherService : IVaultApi
             if (await _bitwarden.UpdateCipherAsync(accessToken, local.Id.ToString(), body))
             {
                 MarkSynced(local);
-                await _dbVault.SaveChangesAsync();
+                await _dbVault.UpsertCipherAsync(local);
             }
         }
         catch (Exception ex)
@@ -327,7 +306,7 @@ public class CipherService : IVaultApi
 
     private async Task<Cipher> GetTrackedOrThrow(string id)
     {
-        var local = await _dbVault.Ciphers.FindAsync(Guid.Parse(id));
+        var local = await _dbVault.FindCipherAsync(Guid.Parse(id));
         if (local == null)
             throw new TamaException("条目已不存在（可能刚被后台同步重新映射了 ID），请刷新后重试");
         return local;
@@ -345,15 +324,10 @@ public class CipherService : IVaultApi
     {
         if (string.IsNullOrEmpty(id)) throw new TamaException("Invalid request");
 
-        // 离线新建、还没推上去的条目（PendingOp == "create"）：服务器从没见过它，
-        // 所以"删除"只需要删本地。硬推一次 delete 只会拿到 404，然后落成 pending delete
-        // 让 worker 永远重试一个不存在的 ID——既没意义又会往服务器写一堆无用的失败日志。
-        // 找不到条目直接报错：静默"删成功"是骗人的（Update / SetFavorite 同款口径）。
         var localForDelete = await GetTrackedOrThrow(id);
         if (localForDelete.PendingOp == "create")
         {
-            _dbVault.Ciphers.Remove(localForDelete);
-            await _dbVault.SaveChangesAsync();
+            await _dbVault.DeleteCipherAsync(localForDelete.Id);
             _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
             Log.Information("Deleted never-pushed local cipher {Id} without contacting the server", id);
             return;
@@ -371,7 +345,7 @@ public class CipherService : IVaultApi
                 if (result)
                 {
                     var localId = Guid.Parse(id);
-                    var localCipher = await _dbVault.Ciphers.FindAsync(localId);
+                    var localCipher = await _dbVault.FindCipherAsync(localId);
                     if (localCipher != null)
                     {
                         if (softDelete)
@@ -379,12 +353,12 @@ public class CipherService : IVaultApi
                             localCipher.DeletedAt = DateTime.UtcNow;
                             localCipher.SyncStatus = "synced";
                             localCipher.PendingOp = null;
+                            await _dbVault.UpsertCipherAsync(localCipher);
                         }
                         else
                         {
-                            _dbVault.Ciphers.Remove(localCipher);
+                            await _dbVault.DeleteCipherAsync(localId);
                         }
-                        await _dbVault.SaveChangesAsync();
                         _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
                     }
                     return;
@@ -401,15 +375,14 @@ public class CipherService : IVaultApi
             }
         }
 
-        // 离线或推送失败：本地软删 + pending delete，由 SyncWorker 重试（回收站语义）
         var lid = Guid.Parse(id);
-        var local = await _dbVault.Ciphers.FindAsync(lid);
+        var local = await _dbVault.FindCipherAsync(lid);
         if (local != null)
         {
             local.DeletedAt = DateTime.UtcNow;
             local.SyncStatus = "pending";
             local.PendingOp = "delete";
-            await _dbVault.SaveChangesAsync();
+            await _dbVault.UpsertCipherAsync(local);
             _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
         }
     }
@@ -426,9 +399,6 @@ public class CipherService : IVaultApi
         localCipher.UpdatedAt = DateTime.UtcNow;
         localCipher.SyncStatus = syncStatus;
         localCipher.PendingOp = syncStatus == "pending" ? "update" : null;
-        // 用户重新编辑 = 新的推送意图：重置重试预算。
-        // 不重置的话，之前已经重试到 failed 的条目会"一试就再次 failed"（RetryCount 只增不减），
-        // 实质上永久卡在推不上去的状态里。
         localCipher.RetryCount = 0;
         localCipher.LastAttempt = null;
         if (req.Login != null)
@@ -439,7 +409,7 @@ public class CipherService : IVaultApi
             localCipher.Login.Totp = req.Login.Totp ?? localCipher.Login.Totp;
             localCipher.Login.Uris = MergeUriLists(localCipher.Login.Uris, req.Login.Uris);
         }
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertCipherAsync(localCipher);
         _dataChanges?.NotifyChanged(VaultDataKind.Ciphers);
         return localCipher;
     }
@@ -493,7 +463,7 @@ public class CipherService : IVaultApi
         var file = BuildExportFile();
         return new VaultExportPayload(
             $"tama-export-{DateTime.Now:yyyyMMdd-HHmmss}.json",
-            JsonSerializer.Serialize(file, TamaVaultJson.WriteOptions),
+            JsonSerializer.Serialize(file, TamaServicesJsonContext.RelaxedExport.TamaVaultFile),
             file.Count);
     }
 
@@ -503,7 +473,7 @@ public class CipherService : IVaultApi
         var file = BuildBitwardenExport();
         return new VaultExportPayload(
             $"tama-to-bitwarden-{DateTime.Now:yyyyMMdd-HHmmss}.json",
-            JsonSerializer.Serialize(file, BitwardenVaultJson.WriteOptions),
+            JsonSerializer.Serialize(file, TamaServicesJsonContext.RelaxedExport.BitwardenVaultFile),
             file.Items.Count);
     }
 
@@ -513,14 +483,8 @@ public class CipherService : IVaultApi
     /// </summary>
     public TamaVaultFile BuildExportFile()
     {
-        var ciphers = _dbVault.Ciphers.AsNoTracking()
-            .Where(c => c.DeletedAt == null)
-            .OrderBy(c => c.Name)
-            .ToList();
-        // 已删待推送的文件夹不导出（导出是"给你看的现状"，不该带上一个界面上没有的文件夹）
-        var folders = _dbVault.Folders.AsNoTracking()
-            .Where(f => f.SyncStatus != "pending" || f.PendingOp != "delete")
-            .ToList();
+        var ciphers = _dbVault.GetActiveCiphersOrderedByName();
+        var folders = _dbVault.GetActiveFolders();
         var folderNames = folders.ToDictionary(f => f.Id.ToString(), f => f.Name);
 
         var items = ciphers.Select(c => new TamaVaultItem
@@ -571,7 +535,7 @@ public class CipherService : IVaultApi
         // 通行密钥（v3）。以前这里"刻意不导出私钥"，但同一份文件本来就写着全部明文密码：
         // 那次取舍没换来安全性，只换来"换机器时通行密钥全部丢失"（用户 2026-11-14 报的）。
         List<TamaVaultPasskey>? passkeys = null;
-        if (_dbVault.PasskeyCredentials.Any())
+        if (_dbVault.AnyPasskeys())
         {
             if (_passkeys is null)
                 throw new InvalidOperationException(
@@ -608,13 +572,8 @@ public class CipherService : IVaultApi
     /// </summary>
     public BitwardenVaultFile BuildBitwardenExport()
     {
-        var ciphers = _dbVault.Ciphers.AsNoTracking()
-            .Where(c => c.DeletedAt == null)
-            .OrderBy(c => c.Name)
-            .ToList();
-        var folders = _dbVault.Folders.AsNoTracking()
-            .Where(f => f.SyncStatus != "pending" || f.PendingOp != "delete")
-            .ToList();
+        var ciphers = _dbVault.GetActiveCiphersOrderedByName();
+        var folders = _dbVault.GetActiveFolders();
 
         // 文件夹 id 直接复用本地 Guid：Bitwarden 的导入器只把它当"条目 ↔ 文件夹"的连接键
         // （groupingsMap.set(f.id, ...) 然后 groupingsMap.has(c.folderId)），不要求是它那套 UUID。

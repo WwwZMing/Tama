@@ -5,13 +5,14 @@
   <Folder Name="/apps/">
     <Project Path="apps/Tama.Avalonia.Desktop/Tama.Avalonia.Desktop.csproj" />
     <Project Path="apps/Tama.NativeHost/Tama.NativeHost.csproj" />
-    <!-- apps/Tama.Avalonia.Android 刻意不进解决方案：没装 android workload 的机器上
-         整解决方案会直接构建失败。它的构建命令见该 csproj 头部注释。 -->
+    <!-- Android 端已移除 Xamarin (.NET Android)，改为 apps/Tama.Android（纯 Kotlin + Jetpack Compose + JNI）
+         消费 src/Tama.NativeBridge 编译出的 NativeAOT 共享库 libtama_core.so（详见 scripts/build-android.ps1）。 -->
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Tama.Core/Tama.Core.csproj" />
     <Project Path="src/Tama.Data/Tama.Data.csproj" />
     <Project Path="src/Tama.Services/Tama.Services.csproj" />
+    <Project Path="src/Tama.NativeBridge/Tama.NativeBridge.csproj" />
     <Project Path="src/Tama.Avalonia/Tama.Avalonia.csproj" />
   </Folder>
   <Folder Name="/tests/">

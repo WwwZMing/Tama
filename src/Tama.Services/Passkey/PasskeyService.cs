@@ -8,7 +8,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Bitwarden;
 using Tama.Services.Crypto;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 using Tama.Core.Exceptions;
@@ -69,15 +68,11 @@ public class PasskeyService : IPasskeyApi
         if (string.IsNullOrEmpty(credentialId))
             throw new TamaException("credentialId required");
 
-        var record = await _dbVault.PasskeyCredentials
-            .FirstOrDefaultAsync(p => p.CredentialId == credentialId);
-        // 删不存在的凭据不许静默成功（与 CipherService 的 Update/Delete 同口径）：
-        // 否则界面上"删掉了但还在"这类问题会没有任何线索。
+        var record = await _dbVault.FindPasskeyByCredentialIdAsync(credentialId);
         if (record == null)
             throw new TamaException("找不到这枚通行密钥（可能已经被删掉了）");
 
-        _dbVault.PasskeyCredentials.Remove(record);
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.DeletePasskeyByCredentialIdAsync(credentialId);
         Log.Information("Deleted passkey {CredentialId} ({RpId})", record.CredentialId, record.RpId);
         _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         await TrySyncNativeCacheAsync();
@@ -85,15 +80,13 @@ public class PasskeyService : IPasskeyApi
 
     /// <summary>
     /// 合并列表：本机可用凭据 + Bitwarden 同步缓存里**尚未启用**的那些。
-    /// 两边都归一化成同一套 credentialId（rawId 的 base64url），所以启用过的那枚不会在
-    /// 缓存那一半里再出现一次（否则同一枚凭据会有两行，一行能删、一行能启用，很乱）。
     /// </summary>
     public async Task<List<PasskeyEntryDto>> List(string? accountId = null)
     {
-        var local = await _dbVault.PasskeyCredentials.AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
+        var localRecords = await _dbVault.GetAllPasskeysAsync(descending: true);
+        var local = localRecords
             .Select(p => new PasskeyEntryDto(p.CredentialId, p.RpId, p.RpName, p.UserName, p.UserHandle, p.Counter, "local"))
-            .ToListAsync();
+            .ToList();
 
         var synced = await LoadBitwardenPasskeys(accountId);
         var seen = local.Select(x => x.CredentialId).ToHashSet(StringComparer.Ordinal);
@@ -102,9 +95,7 @@ public class PasskeyService : IPasskeyApi
 
     public async Task<List<PasskeySyncItem>> ListLocalSyncItems()
     {
-        var records = await _dbVault.PasskeyCredentials.AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
-            .ToListAsync();
+        var records = await _dbVault.GetAllPasskeysAsync(descending: true);
         return records
             .Select(WebAuthn.NativePasskeyEngine.TryBuildSyncItem)
             .Where(x => x is not null)
@@ -193,15 +184,15 @@ public class PasskeyService : IPasskeyApi
     /// </summary>
     public async Task<PasskeyImportResult> AdoptSyncedPasskeys(string? credentialId = null)
     {
-        var account = await _db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Type == "bitwarden");
+        var account = await _db.FindFirstAccountByTypeAsync("bitwarden");
         if (account == null)
             throw new TamaException("还没有关联 Bitwarden 账号，没有可启用的云端通行密钥");
 
-        var cache = await _db.SyncCaches.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == account.Id);
+        var cache = await _db.FindSyncCacheByAccountIdAsync(account.Id);
         if (cache == null)
             throw new TamaException("本地还没有同步缓存，请先在账号页点一次「立即同步」");
 
-        var ciphers = JsonSerializer.Deserialize<List<BitwardenCipherResponse>>(cache.CiphersJson) ?? new();
+        var ciphers = JsonSerializer.Deserialize(cache.CiphersJson, TamaCompactJsonContext.Default.ListBitwardenCipherResponse) ?? new();
         var pending = new List<PendingPasskey>();
         var warnings = new List<string>();
         var failed = 0;
@@ -258,9 +249,7 @@ public class PasskeyService : IPasskeyApi
     /// </summary>
     public List<PasskeyBackupEntry> ExportAll()
     {
-        var records = _dbVault.PasskeyCredentials.AsNoTracking()
-            .OrderBy(p => p.CreatedAt)
-            .ToList();
+        var records = _dbVault.GetAllPasskeysOrderedAsc();
         if (records.Count == 0) return new List<PasskeyBackupEntry>();
 
         var result = new List<PasskeyBackupEntry>(records.Count);
@@ -381,24 +370,23 @@ public class PasskeyService : IPasskeyApi
         if (pending.Count == 0)
             return new PasskeyImportResult(0, 0, failed, warnings);
 
-        var existing = (await _dbVault.PasskeyCredentials.AsNoTracking()
-                .Select(p => p.CredentialId)
-                .ToListAsync())
+        var existing = (await _dbVault.GetAllPasskeysAsync())
+            .Select(p => p.CredentialId)
             .ToHashSet(StringComparer.Ordinal);
 
         var imported = 0;
         var skipped = 0;
+        var toInsert = new List<PasskeyCredentialRecord>();
 
         foreach (var p in pending)
         {
             try
             {
-                // 本机已有（含同一个文件里的重复项）→ 幂等跳过，绝不覆盖现有凭据
                 if (!existing.Add(p.CredentialId)) { skipped++; continue; }
 
                 var spki = ExportSubjectPublicKeyInfo(p.PrivateKeyPkcs8);
                 var encryptedPrivateKey = _dbKeyService.UseKey(key => EncryptKey(p.PrivateKeyPkcs8, key));
-                _dbVault.PasskeyCredentials.Add(new PasskeyCredentialRecord
+                toInsert.Add(new PasskeyCredentialRecord
                 {
                     CredentialId = p.CredentialId,
                     RpId = p.RpId,
@@ -423,9 +411,9 @@ public class PasskeyService : IPasskeyApi
             }
         }
 
-        if (imported > 0)
+        if (toInsert.Count > 0)
         {
-            await _dbVault.SaveChangesAsync();
+            await _dbVault.UpsertPasskeysAsync(toInsert);
             _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
             await TrySyncNativeCacheAsync();
         }
@@ -607,14 +595,14 @@ public class PasskeyService : IPasskeyApi
     private async Task<List<PasskeyEntryDto>> LoadBitwardenPasskeys(string? accountId)
     {
         var account = !string.IsNullOrEmpty(accountId)
-            ? await _db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.Type == "bitwarden")
-            : await _db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Type == "bitwarden");
+            ? await _db.FindAccountAsync(accountId) is { Type: "bitwarden" } found ? found : null
+            : await _db.FindFirstAccountByTypeAsync("bitwarden");
         if (account == null) return new List<PasskeyEntryDto>();
 
-        var cache = await _db.SyncCaches.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == account.Id);
+        var cache = await _db.FindSyncCacheByAccountIdAsync(account.Id);
         if (cache == null) return new List<PasskeyEntryDto>();
 
-        var ciphers = JsonSerializer.Deserialize<List<BitwardenCipherResponse>>(cache.CiphersJson) ?? new();
+        var ciphers = JsonSerializer.Deserialize(cache.CiphersJson, TamaCompactJsonContext.Default.ListBitwardenCipherResponse) ?? new();
         var result = new List<PasskeyEntryDto>();
         foreach (var c in ciphers)
         {
@@ -701,17 +689,15 @@ public class PasskeyService : IPasskeyApi
     /// 微软 MSA 等真实站点的通行密钥用 RSA——原生 Windows Hello 断言签名就是 256 字节 RSA-2048，ES256 会被拒）。</param>
     internal async Task<PasskeyCredentialRecord> CreateOrGetCredentialAsync(string rpId, string userName, string? userHandle = null, string keyType = "ec")
     {
-        var existing = await _dbVault.PasskeyCredentials
-            .FirstOrDefaultAsync(p => p.RpId == rpId && p.UserName == userName);
+        var existing = (await _dbVault.GetPasskeysByRpIdAsync(rpId))
+            .FirstOrDefault(p => p.UserName == userName);
 
         if (existing != null)
         {
-            // RP 的 user.id 与已存 userHandle 不一致时更新（首次注册若忽略 user.id 会存成邮箱，
-            // 导致登录断言 userHandle 与服务器存储不符被拒）
             if (!string.IsNullOrEmpty(userHandle) && existing.UserHandle != userHandle)
             {
                 existing.UserHandle = userHandle;
-                await _dbVault.SaveChangesAsync();
+                await _dbVault.UpsertPasskeyAsync(existing);
                 _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
                 Log.Information("Updated userHandle for {RpId} user {User}", rpId, userName);
             }
@@ -755,8 +741,7 @@ public class PasskeyService : IPasskeyApi
             EncryptedPrivateKey = encryptedPrivateKey,
             Counter = 1,
         };
-        _dbVault.PasskeyCredentials.Add(record);
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertPasskeyAsync(record);
         Log.Information("Created soft passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
         _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         await TrySyncNativeCacheAsync();
@@ -770,11 +755,10 @@ public class PasskeyService : IPasskeyApi
     internal async Task<PasskeyCredentialRecord> CreateNativeCredentialAsync(
         string rpId, string rpName, string userName, string userHandle, string keyType = "ec")
     {
-        // WebAuthn 规范：同一 (rpId, userHandle) 重新注册可发现凭据时应覆盖旧凭据
-        var existing = await _dbVault.PasskeyCredentials
-            .FirstOrDefaultAsync(p => p.RpId == rpId && p.UserHandle == userHandle);
+        var existing = (await _dbVault.GetPasskeysByRpIdAsync(rpId))
+            .FirstOrDefault(p => p.UserHandle == userHandle);
         if (existing is not null)
-            _dbVault.PasskeyCredentials.Remove(existing);
+            await _dbVault.DeletePasskeyAsync(existing.Id);
 
         byte[] publicKey, privateKey;
         if (keyType == "rsa")
@@ -813,8 +797,7 @@ public class PasskeyService : IPasskeyApi
             Counter = 0,
             CreatedAt = DateTime.UtcNow,
         };
-        _dbVault.PasskeyCredentials.Add(record);
-        await _dbVault.SaveChangesAsync();
+        await _dbVault.UpsertPasskeyAsync(record);
         _dataChanges?.NotifyChanged(VaultDataKind.Passkeys);
         Log.Information("Created native passkey for {RpId} user {User} keyType={KeyType}", rpId, userName, keyType);
         return record;
@@ -830,9 +813,7 @@ public class PasskeyService : IPasskeyApi
             if (status.State is not (NativePasskeyState.Enabled or NativePasskeyState.DisabledInSettings))
                 return;
 
-            var records = await _dbVault.PasskeyCredentials.AsNoTracking()
-                .OrderByDescending(p => p.CreatedAt)
-                .ToListAsync();
+            var records = await _dbVault.GetAllPasskeysAsync(descending: true);
             var items = records
                 .Select(WebAuthn.NativePasskeyEngine.TryBuildSyncItem)
                 .Where(x => x is not null)

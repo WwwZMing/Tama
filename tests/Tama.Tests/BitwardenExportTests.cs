@@ -5,7 +5,6 @@ using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -39,13 +38,12 @@ public class BitwardenExportTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
-        _vault.Folders.Add(new Folder { Id = _folderId, Name = "工作" });
-        _vault.SaveChanges();
+        _vault.UpsertFolderAsync(new Folder { Id = _folderId, Name = "工作" }).GetAwaiter().GetResult();
     }
 
     private CipherService Service()
@@ -67,56 +65,58 @@ public class BitwardenExportTests : IDisposable
 
     private void SeedAllFourTypes()
     {
-        _vault.Ciphers.Add(new Cipher
+        _vault.UpsertCiphersAsync(new[]
         {
-            Id = Guid.NewGuid(),
-            Type = CipherType.Login,
-            Name = "GitHub",
-            Notes = "恢复码在保险箱",
-            Favorite = true,
-            FolderId = _folderId,
-            SyncStatus = "synced",
-            Login = new CipherLogin
+            new Cipher
             {
-                Username = "octocat",
-                Password = "s3cret-pw",
-                Totp = "JBSWY3DPEHPK3PXP",
-                Uris = new() { "https://github.com", "https://gist.github.com" },
+                Id = Guid.NewGuid(),
+                Type = CipherType.Login,
+                Name = "GitHub",
+                Notes = "恢复码在保险箱",
+                Favorite = true,
+                FolderId = _folderId,
+                SyncStatus = "synced",
+                Login = new CipherLogin
+                {
+                    Username = "octocat",
+                    Password = "s3cret-pw",
+                    Totp = "JBSWY3DPEHPK3PXP",
+                    Uris = new() { "https://github.com", "https://gist.github.com" },
+                },
+                Fields = new()
+                {
+                    new CipherField { Id = 0, Name = "PIN", Value = "1234", Type = 1, Hidden = true },
+                    new CipherField { Id = 1, Name = "备注", Value = "hello", Type = 0, Hidden = false },
+                    // 这个是最阴的：Type 是默认 0（文本）但 Hidden=true。
+                    // 只认 Type 的话它会在 Bitwarden 里变明文。
+                    new CipherField { Id = 2, Name = "兜底隐藏", Value = "shh", Type = 0, Hidden = true },
+                },
             },
-            Fields = new()
+            new Cipher
             {
-                new CipherField { Id = 0, Name = "PIN", Value = "1234", Type = 1, Hidden = true },
-                new CipherField { Id = 1, Name = "备注", Value = "hello", Type = 0, Hidden = false },
-                // 这个是最阴的：Type 是默认 0（文本）但 Hidden=true。
-                // 只认 Type 的话它会在 Bitwarden 里变明文。
-                new CipherField { Id = 2, Name = "兜底隐藏", Value = "shh", Type = 0, Hidden = true },
+                Id = Guid.NewGuid(), Type = CipherType.Card, Name = "Visa", SyncStatus = "synced",
+                Card = new CipherCard
+                {
+                    CardholderName = "ZHANG SAN", Number = "4111111111111111", Brand = "Visa",
+                    ExpMonth = "07", ExpYear = "2030", Code = "123",
+                },
             },
-        });
-        _vault.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(), Type = CipherType.Card, Name = "Visa", SyncStatus = "synced",
-            Card = new CipherCard
+            new Cipher
             {
-                CardholderName = "ZHANG SAN", Number = "4111111111111111", Brand = "Visa",
-                ExpMonth = "07", ExpYear = "2030", Code = "123",
+                Id = Guid.NewGuid(), Type = CipherType.SecureNote, Name = "WiFi 密码",
+                Notes = "密码是 hunter2", SyncStatus = "synced", SecureNote = new CipherNote(),
             },
-        });
-        _vault.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(), Type = CipherType.SecureNote, Name = "WiFi 密码",
-            Notes = "密码是 hunter2", SyncStatus = "synced", SecureNote = new CipherNote(),
-        });
-        _vault.Ciphers.Add(new Cipher
-        {
-            Id = Guid.NewGuid(), Type = CipherType.Identity, Name = "我的身份", SyncStatus = "synced",
-            Identity = new CipherIdentity
+            new Cipher
             {
-                FirstName = "San", LastName = "Zhang", Email = "san@example.com",
-                Phone = "13800000000", Ssn = "110101199001011234", Username = "san",
-                Address = "北京市朝阳区某路 1 号",
+                Id = Guid.NewGuid(), Type = CipherType.Identity, Name = "我的身份", SyncStatus = "synced",
+                Identity = new CipherIdentity
+                {
+                    FirstName = "San", LastName = "Zhang", Email = "san@example.com",
+                    Phone = "13800000000", Ssn = "110101199001011234", Username = "san",
+                    Address = "北京市朝阳区某路 1 号",
+                },
             },
-        });
-        _vault.SaveChanges();
+        }).GetAwaiter().GetResult();
     }
 
     // ═══════════════════════ 信封 ═══════════════════════
@@ -262,15 +262,14 @@ public class BitwardenExportTests : IDisposable
 
     /// <summary>指向一个不导出的文件夹（悬空 Id）时宁可不写，别留一个匹配不上的引用。</summary>
     [Fact]
-    public void Dangling_FolderId_Is_Dropped_Instead_Of_Being_Written()
+    public async Task Dangling_FolderId_Is_Dropped_Instead_Of_Being_Written()
     {
-        _vault.Ciphers.Add(new Cipher
+        await _vault.UpsertCipherAsync(new Cipher
         {
             Id = Guid.NewGuid(), Type = CipherType.Login, Name = "悬空",
             FolderId = Guid.NewGuid(),          // 库里没有这个文件夹
             SyncStatus = "synced",
         });
-        _vault.SaveChanges();
 
         using var doc = ExportJson(out _);
         var item = doc.RootElement.GetProperty("items").EnumerateArray().Single();
@@ -297,14 +296,13 @@ public class BitwardenExportTests : IDisposable
 
     /// <summary>没有网址的登录也要给空的 uris 数组（Bitwarden 自己的导出就是这么给的）。</summary>
     [Fact]
-    public void Login_Without_Uris_Still_Emits_An_Empty_Uris_Array()
+    public async Task Login_Without_Uris_Still_Emits_An_Empty_Uris_Array()
     {
-        _vault.Ciphers.Add(new Cipher
+        await _vault.UpsertCipherAsync(new Cipher
         {
             Id = Guid.NewGuid(), Type = CipherType.Login, Name = "无网址", SyncStatus = "synced",
             Login = new CipherLogin { Username = "u", Password = "p" },
         });
-        _vault.SaveChanges();
 
         using var doc = ExportJson(out _);
         var uris = doc.RootElement.GetProperty("items").EnumerateArray().Single()
@@ -316,12 +314,12 @@ public class BitwardenExportTests : IDisposable
 
     /// <summary>悬空/已删条目不该混进给 Bitwarden 的文件里。</summary>
     [Fact]
-    public void Soft_Deleted_Ciphers_Are_Not_Exported()
+    public async Task Soft_Deleted_Ciphers_Are_Not_Exported()
     {
         SeedAllFourTypes();
-        var gone = _vault.Ciphers.First(c => c.Name == "Visa");
+        var gone = (await _vault.GetAllCiphersAsync()).First(c => c.Name == "Visa");
         gone.DeletedAt = DateTime.UtcNow;
-        _vault.SaveChanges();
+        await _vault.UpsertCipherAsync(gone);
 
         using var doc = ExportJson(out var file);
         Assert.Equal(3, file.Items.Count);
@@ -337,15 +335,14 @@ public class BitwardenExportTests : IDisposable
     /// 东八区下导入后的创建/修改时间整整偏 8 小时。
     /// </summary>
     [Fact]
-    public void Timestamps_Carry_An_Explicit_Utc_Marker()
+    public async Task Timestamps_Carry_An_Explicit_Utc_Marker()
     {
-        _vault.Ciphers.Add(new Cipher
+        await _vault.UpsertCipherAsync(new Cipher
         {
             Id = Guid.NewGuid(), Type = CipherType.Login, Name = "带时间", SyncStatus = "synced",
             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             UpdatedAt = new DateTime(2026, 2, 2, 0, 0, 0, DateTimeKind.Utc),
         });
-        _vault.SaveChanges();
 
         using var doc = ExportJson(out _);
         var item = doc.RootElement.GetProperty("items").EnumerateArray().Single();

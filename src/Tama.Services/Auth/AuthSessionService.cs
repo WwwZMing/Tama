@@ -5,7 +5,6 @@ using System.Text.Json;
 using Tama.Core.Interfaces;
 using Tama.Data.Database;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -54,10 +53,7 @@ public class AuthSessionService : IAuthSession
         {
             if (!File.Exists(AppPaths.SessionPath)) return;
             var json = File.ReadAllText(AppPaths.SessionPath);
-            // 写入端用匿名对象（camelCase 小写键 lastMasterPasswordVerifiedAt），读回必须大小写不敏感，
-            // 否则反序列化静默得 null → 72h 计时丢失 → 重启后指纹解锁按钮永远不出现
-            var state = JsonSerializer.Deserialize<SessionStateData>(json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var state = JsonSerializer.Deserialize(json, TamaCompactJsonContext.Default.SessionStatePayload);
             if (state?.LastMasterPasswordVerifiedAt != null)
                 _lastMasterPasswordVerifiedAt = state.LastMasterPasswordVerifiedAt;
         }
@@ -72,18 +68,14 @@ public class AuthSessionService : IAuthSession
         try
         {
             Directory.CreateDirectory(AppPaths.DataDir);
+            var payload = new SessionStatePayload { LastMasterPasswordVerifiedAt = _lastMasterPasswordVerifiedAt };
             File.WriteAllText(AppPaths.SessionPath,
-                JsonSerializer.Serialize(new { lastMasterPasswordVerifiedAt = _lastMasterPasswordVerifiedAt?.ToString("O") }));
+                JsonSerializer.Serialize(payload, TamaCompactJsonContext.Default.SessionStatePayload));
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Failed to save session state");
         }
-    }
-
-    private class SessionStateData
-    {
-        public DateTime? LastMasterPasswordVerifiedAt { get; set; }
     }
 
     public AuthSessionService(IServiceScopeFactory scopeFactory, IVaultCrypto crypto,
@@ -119,10 +111,10 @@ public class AuthSessionService : IAuthSession
             // 保留 fingerprint.json 作为“这是旧安装可迁移的保险库”的兼容标记；
             // 实际解锁已经以 vault-access.json 为准。这里不再把密码派生值直接当数据库密钥。
             var salt = _crypto.GenerateSalt();
-            var fingerprint = new { format = "wrapped-v1", salt = Convert.ToBase64String(salt), kdfIterations = 310_000 };
+            var fingerprint = new FingerprintPayload { Format = "wrapped-v1", Salt = Convert.ToBase64String(salt), KdfIterations = 310_000 };
             Directory.CreateDirectory(AppPaths.DataDir);
             _accessStore.Save(access);
-            File.WriteAllText(AppPaths.FingerprintPath, JsonSerializer.Serialize(fingerprint));
+            File.WriteAllText(AppPaths.FingerprintPath, JsonSerializer.Serialize(fingerprint, TamaCompactJsonContext.Default.FingerprintPayload));
 
             IsSetup = true;
             _lastMasterPasswordVerifiedAt = DateTime.UtcNow; // setup 已输入主密码，72h 计时开始
@@ -264,8 +256,7 @@ public class AuthSessionService : IAuthSession
         if (!File.Exists(AppPaths.FingerprintPath)) return false;
 
         var fingerprintJson = File.ReadAllText(AppPaths.FingerprintPath);
-        var fingerprint = JsonSerializer.Deserialize<FingerprintData>(fingerprintJson,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        var fingerprint = JsonSerializer.Deserialize(fingerprintJson, TamaCompactJsonContext.Default.FingerprintPayload);
         if (fingerprint == null) return false;
 
         var salt = Convert.FromBase64String(fingerprint.Salt);
@@ -333,11 +324,11 @@ public class AuthSessionService : IAuthSession
             using var scope = _scopeFactory.CreateScope();
             var tScope = sw.ElapsedMilliseconds;
             var vaultDb = scope.ServiceProvider.GetRequiredService<TamaDbContext>();
-            await vaultDb.Database.EnsureCreatedAsync();
+            await vaultDb.EnsureCreatedAsync();
             var tEnsureVault = sw.ElapsedMilliseconds - tScope;
 
             var authDb = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-            await authDb.Database.EnsureCreatedAsync();
+            await authDb.EnsureCreatedAsync();
             var tEnsureAuth = sw.ElapsedMilliseconds - tScope - tEnsureVault;
 
             DatabaseProtectionService.RestrictFileToCurrentUser(AppPaths.VaultDbPath);
@@ -352,11 +343,5 @@ public class AuthSessionService : IAuthSession
             Log.Error(ex, "Failed to initialize database");
             throw;
         }
-    }
-
-    private class FingerprintData
-    {
-        public string Salt { get; set; } = "";
-        public int KdfIterations { get; set; } = 100_000;
     }
 }

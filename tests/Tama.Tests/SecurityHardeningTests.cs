@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
 using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Bitwarden;
@@ -31,34 +30,21 @@ public class SecurityHardeningTests
 
         try
         {
-            var options = new DbContextOptionsBuilder<TamaDbContext>()
-                .UseSqlite($"Data Source={dbPath}")
-                .AddInterceptors(new VaultDbConnectionInterceptor(keyService))
-                .Options;
+            await using var db = new TamaDbContext(dbPath, keyService);
+            await db.EnsureCreatedAsync();
 
-            await using var db = new TamaDbContext(options);
-            await db.Database.EnsureCreatedAsync();
+            await using var lease = await db.OpenConnectionAsync();
+            await using var tempStoreCmd = lease.Connection.CreateCommand();
+            tempStoreCmd.CommandText = "PRAGMA temp_store;";
+            var tempStore = Convert.ToInt64(await tempStoreCmd.ExecuteScalarAsync());
 
-            var conn = db.Database.GetDbConnection();
-            await db.Database.OpenConnectionAsync();
-            try
-            {
-                await using var tempStoreCmd = conn.CreateCommand();
-                tempStoreCmd.CommandText = "PRAGMA temp_store;";
-                var tempStore = Convert.ToInt64(await tempStoreCmd.ExecuteScalarAsync());
+            await using var secureDeleteCmd = lease.Connection.CreateCommand();
+            secureDeleteCmd.CommandText = "PRAGMA secure_delete;";
+            var secureDelete = Convert.ToInt64(await secureDeleteCmd.ExecuteScalarAsync());
 
-                await using var secureDeleteCmd = conn.CreateCommand();
-                secureDeleteCmd.CommandText = "PRAGMA secure_delete;";
-                var secureDelete = Convert.ToInt64(await secureDeleteCmd.ExecuteScalarAsync());
-
-                // SQLite: temp_store=2 表示 MEMORY；secure_delete=1 表示 ON
-                Assert.Equal(2L, tempStore);
-                Assert.Equal(1L, secureDelete);
-            }
-            finally
-            {
-                await db.Database.CloseConnectionAsync();
-            }
+            // SQLite: temp_store=2 表示 MEMORY；secure_delete=1 表示 ON
+            Assert.Equal(2L, tempStore);
+            Assert.Equal(1L, secureDelete);
         }
         finally
         {

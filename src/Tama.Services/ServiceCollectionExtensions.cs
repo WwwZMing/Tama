@@ -13,7 +13,6 @@ using Tama.Services.Time;
 using Tama.Services.Vault;
 using Tama.Services.Watchtower;
 using Tama.Services.WebAuthn;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Tama.Services;
@@ -92,47 +91,18 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// 注册两个加密 SQLite 库（保险库 / 账号）。
-    ///
-    /// 抽出来的理由：两个宿主原本各写一遍同样的 20 行，连"连接串不带 Password"那段长注释
-    /// 都是复制粘贴——同一件事维护两份必然走样（Api 少了 DEBUG 段、MAUI 的库名硬编码）。
-    ///
-    /// **别改回去的约束**：连接串不带 Password。DbContextOptions 是 Singleton，密码若烤死在
-    /// 工厂里，会在服务图构造时（解锁前）就执行 GetDbPassword() 并抛 "Vault is locked"，
-    /// 阻断所有调用。密码由 <see cref="VaultDbConnectionInterceptor"/> 在连接打开时注入当前密钥。
+    /// 纯 Microsoft.Data.Sqlite + SQLite3MC 实现：构造时不打开连接，连接打开时按需从
+    /// <see cref="DatabaseKeyService"/> 注入加密密钥并开启安全 PRAGMA。
     /// </summary>
-    /// <param name="sqlLog">DEBUG 下把 EF 生成的 SQL 转出去（传 null 表示不记录）。</param>
-    /// <param name="sensitiveDataLogging">
-    /// 是否开启 EF 敏感数据日志（会记录参数值）。只有桌面开发宿主开；浏览器宿主刻意不开——
-    /// 密码管理器里把派生值写进日志不是"顺手一起开"的事。
-    /// </param>
     public static IServiceCollection AddTamaDataStores(this IServiceCollection services,
         Action<string>? sqlLog = null, bool sensitiveDataLogging = false)
     {
-        services.AddDbContext<TamaDbContext>((sp, options) =>
-            Configure(options, sp, AppPaths.VaultDbPath, sqlLog, sensitiveDataLogging));
-
-        services.AddDbContext<AuthDbContext>((sp, options) =>
-            Configure(options, sp, AppPaths.AuthDbPath, sqlLog, sensitiveDataLogging));
-
-        return services;
-    }
-
-    private static void Configure(DbContextOptionsBuilder options, IServiceProvider sp, string dbPath,
-        Action<string>? sqlLog, bool sensitiveDataLogging)
-    {
-        options.UseSqlite($"Data Source={dbPath}")
-               .AddInterceptors(new VaultDbConnectionInterceptor(sp.GetRequiredService<DatabaseKeyService>()));
-
-#if DEBUG
-        if (sensitiveDataLogging)
-        {
-            options.EnableSensitiveDataLogging();
-            options.EnableDetailedErrors();
-        }
-        if (sqlLog is not null) options.LogTo(sqlLog, Microsoft.Extensions.Logging.LogLevel.Information);
-#else
         _ = sqlLog;
         _ = sensitiveDataLogging;
-#endif
+
+        services.AddScoped(sp => new TamaDbContext(AppPaths.VaultDbPath, sp.GetRequiredService<DatabaseKeyService>()));
+        services.AddScoped(sp => new AuthDbContext(AppPaths.AuthDbPath, sp.GetRequiredService<DatabaseKeyService>()));
+
+        return services;
     }
 }

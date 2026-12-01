@@ -5,7 +5,6 @@ using Tama.Data.Database;
 using Tama.Services.Auth;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -38,13 +37,12 @@ public class CipherCrudTests : IDisposable
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
 
-        _vault = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _vault.Database.EnsureCreated();
-        _auth.Database.EnsureCreated();
+        _vault = new TamaDbContext(_vaultConn);
+        _auth = new AuthDbContext(_authConn);
+        _vault.EnsureCreated();
+        _auth.EnsureCreated();
 
-        _vault.Folders.Add(new Folder { Id = _folderId, Name = "工作" });
-        _vault.SaveChanges();
+        _vault.UpsertFolderAsync(new Folder { Id = _folderId, Name = "工作" }).GetAwaiter().GetResult();
     }
 
     /// <summary>造一个"已关联 Bitwarden 账号"的状态；linked=false 则是纯本地库</summary>
@@ -67,8 +65,7 @@ public class CipherCrudTests : IDisposable
                 EncryptionKey = "user-key",
             };
             account.EncryptSensitiveFields(DbKey);   // 真实路径就是这么存的（DecryptSensitiveFields 认得 enc: 前缀）
-            _auth.Accounts.Add(account);
-            _auth.SaveChanges();
+            _auth.UpsertAccountAsync(account).GetAwaiter().GetResult();
         }
 
         return _svc = new CipherService(_vault, new BitwardenAccountService(_auth, keyService, _client), _client);
@@ -102,8 +99,7 @@ public class CipherCrudTests : IDisposable
                 new CipherField { Id = 1, Name = "备注字段", Value = "hello", Type = 0 },
             },
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -125,8 +121,7 @@ public class CipherCrudTests : IDisposable
                 Code = "123",
             },
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -141,8 +136,7 @@ public class CipherCrudTests : IDisposable
             SyncStatus = "synced",
             SecureNote = new CipherNote(),
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -165,8 +159,7 @@ public class CipherCrudTests : IDisposable
                 Address = "北京市朝阳区某路 1 号",
             },
         };
-        _vault.Ciphers.Add(c);
-        _vault.SaveChanges();
+        _vault.UpsertCipherAsync(c).GetAwaiter().GetResult();
         return c;
     }
 
@@ -200,14 +193,14 @@ public class CipherCrudTests : IDisposable
 
         // ⚠ 卡片/身份只能从实体读：CipherDto（页面拿到的那份）目前只有 Login 和 Notes，
         //   这正是"拉下来的卡片在界面上看不到"的根源（UI 那层还没做，见 CLAUDE.md）。
-        var c = await _vault.Ciphers.AsNoTracking().SingleAsync(x => x.Id == card.Id);
+        var c = (await _vault.FindCipherAsync(card.Id))!;
         Assert.Equal("4111111111111111", c.Card!.Number);
         Assert.Equal("2030", c.Card.ExpYear);
 
         var n = await svc.Get(note.Id.ToString());
         Assert.Equal("密码是 hunter2", n!.Notes);
 
-        var i = await _vault.Ciphers.AsNoTracking().SingleAsync(x => x.Id == identity.Id);
+        var i = (await _vault.FindCipherAsync(identity.Id))!;
         Assert.Equal("北京市朝阳区某路 1 号", i.Identity!.Address);
         Assert.Equal("13800000000", i.Identity.Phone);
     }
@@ -310,7 +303,7 @@ public class CipherCrudTests : IDisposable
         Assert.Equal("pending", created.SyncStatus);
         var local = await svc.Get(created.Id);
         Assert.Equal("pending", local!.SyncStatus);
-        Assert.Equal("create", (await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == Guid.Parse(created.Id))).PendingOp);
+        Assert.Equal("create", (await _vault.FindCipherAsync(Guid.Parse(created.Id)))!.PendingOp);
     }
 
     // ═══════════════════════════ 改 ═══════════════════════════
@@ -327,7 +320,7 @@ public class CipherCrudTests : IDisposable
 
         await svc.Update(new UpdateCipherRequest { Id = card.Id.ToString(), Type = 3, Name = "Visa 主卡" });
 
-        Assert.Equal("synced", (await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == card.Id)).SyncStatus);
+        Assert.Equal("synced", (await _vault.FindCipherAsync(card.Id))!.SyncStatus);
 
         var (id, body) = Assert.Single(_client.UpdatedBodies);
         Assert.Equal(card.Id.ToString(), id);
@@ -362,7 +355,7 @@ public class CipherCrudTests : IDisposable
         });
 
         // 1) 本地库必须换掉（不换的话界面上再怎么刷新都是旧值）
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == login.Id);
+        var after = (await _vault.FindCipherAsync(login.Id))!;
         Assert.Equal("brand-new-pw", after.Login!.Password);
 
         // 2) 推给服务器的整条对象里也必须是新密码
@@ -413,7 +406,7 @@ public class CipherCrudTests : IDisposable
         await svc.Update(new UpdateCipherRequest { Id = card.Id.ToString(), Type = 3, Name = "改过" });
 
         Assert.Empty(_client.UpdatedBodies);
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == card.Id);
+        var after = (await _vault.FindCipherAsync(card.Id))!;
         Assert.Equal("pending", after.SyncStatus);
         Assert.Equal("update", after.PendingOp);
         Assert.Equal("4111111111111111", after.Card!.Number);   // 本地改名字不该动卡片字段
@@ -442,7 +435,7 @@ public class CipherCrudTests : IDisposable
 
         await svc.Update(new UpdateCipherRequest { Id = card.Id.ToString(), Type = 3, Name = "推不上去" });
 
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == card.Id);
+        var after = (await _vault.FindCipherAsync(card.Id))!;
         Assert.Equal("pending", after.SyncStatus);
         Assert.Equal("update", after.PendingOp);
         Assert.Equal("推不上去", after.Name);      // 本地已经改了，等 worker 重试
@@ -460,7 +453,7 @@ public class CipherCrudTests : IDisposable
         await svc.Delete(login.Id.ToString());
 
         Assert.Equal(login.Id.ToString(), Assert.Single(_client.DeletedIds));
-        Assert.False(await _vault.Ciphers.AnyAsync(c => c.Id == login.Id));
+        Assert.Null(await _vault.FindCipherAsync(login.Id));
     }
 
     [Fact]
@@ -476,15 +469,14 @@ public class CipherCrudTests : IDisposable
             SyncStatus = "pending", PendingOp = "create",
             Login = new CipherLogin { Username = "u" },
         };
-        _vault.Ciphers.Add(localOnly);
-        await _vault.SaveChangesAsync();
+        await _vault.UpsertCipherAsync(localOnly);
 
         await svc.Delete(localOnly.Id.ToString());
 
         Assert.Empty(_client.DeletedIds);
         Assert.Empty(_client.TrashedIds);
-        Assert.False(await _vault.Ciphers.AnyAsync(c => c.Id == localOnly.Id));
-        Assert.True(await _vault.Ciphers.AnyAsync(c => c.Id == Guid.Parse(created.Id)));   // 别误删别的
+        Assert.Null(await _vault.FindCipherAsync(localOnly.Id));
+        Assert.NotNull(await _vault.FindCipherAsync(Guid.Parse(created.Id)));   // 别误删别的
     }
 
     [Fact]
@@ -497,7 +489,7 @@ public class CipherCrudTests : IDisposable
 
         Assert.Equal(login.Id.ToString(), Assert.Single(_client.TrashedIds));
         Assert.Empty(_client.DeletedIds);
-        var after = await _vault.Ciphers.AsNoTracking().SingleAsync(c => c.Id == login.Id);
+        var after = (await _vault.FindCipherAsync(login.Id))!;
         Assert.NotNull(after.DeletedAt);            // 回收站语义：行还在，只是标记删除
         Assert.Equal("synced", after.SyncStatus);
     }

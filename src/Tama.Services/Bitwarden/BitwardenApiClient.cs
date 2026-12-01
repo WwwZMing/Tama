@@ -198,7 +198,7 @@ public class BitwardenApiClient : IBitwardenApiClient
             Log.Warning("Token request rejected: status={Status}, body={Body}",
                 (int)response.StatusCode, body.Length > 400 ? body[..400] : body);
 
-            var error = JsonSerializer.Deserialize<BitwardenErrorResponse>(body);
+            var error = JsonSerializer.Deserialize(body, BitwardenApiJsonContext.Default.BitwardenErrorResponse);
             if (error?.TwoFactorProviders2 != null)
             {
                 Log.Information("Server requires two-factor verification, providers={Providers}",
@@ -217,7 +217,7 @@ public class BitwardenApiClient : IBitwardenApiClient
             throw new HttpRequestException($"HTTP {(int)response.StatusCode}: {body}");
         }
 
-        var result = JsonSerializer.Deserialize<BitwardenTokenResponse>(body);
+        var result = JsonSerializer.Deserialize(body, BitwardenApiJsonContext.Default.BitwardenTokenResponse);
         if (result == null) throw new InvalidOperationException("Failed to deserialize token");
 
         var passwordBytes = Encoding.UTF8.GetBytes(masterPassword);
@@ -249,14 +249,16 @@ public class BitwardenApiClient : IBitwardenApiClient
 
     private async Task<PreloginResult> PreloginAsync(string email)
     {
-        var data = new { email = email.ToLower().Trim() };
+        var data = new BitwardenPreloginRequest { Email = email.ToLower().Trim() };
         Log.Debug("Prelogin request to {Url}", $"{_identityUrl}/accounts/prelogin");
-        var response = await _http.PostAsJsonAsync($"{_identityUrl}/accounts/prelogin", data);
+        var payload = JsonSerializer.Serialize(data, BitwardenApiJsonContext.Default.BitwardenPreloginRequest);
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+        var response = await _http.PostAsync($"{_identityUrl}/accounts/prelogin", content);
         var body = await response.Content.ReadAsStringAsync();
         Log.Debug("Prelogin response: status={Status}, len={Len}", (int)response.StatusCode, body.Length);
         if (response.IsSuccessStatusCode)
         {
-            return JsonSerializer.Deserialize<PreloginResult>(body)
+            return JsonSerializer.Deserialize(body, BitwardenApiJsonContext.Default.PreloginResult)
                 ?? new PreloginResult { Kdf = 0, KdfIterations = 600000 };
         }
         Log.Warning("Prelogin failed: {Status} {Body}", (int)response.StatusCode, body.Length > 200 ? body[..200] : body);
@@ -341,7 +343,7 @@ public class BitwardenApiClient : IBitwardenApiClient
             raw.Length,
             response.Headers.ETag?.ToString() ?? "-",
             response.Content.Headers.LastModified?.ToString("o") ?? "-");
-        var syncData = JsonSerializer.Deserialize<BitwardenRawSyncResponse>(raw);
+        var syncData = JsonSerializer.Deserialize(raw, BitwardenApiJsonContext.Default.BitwardenRawSyncResponse);
 
         // 畸形响应必须挡在这里。IsFullSync=true 的含义是"这份 payload 就是服务器完整快照"，
         // 调用方据此删掉本地那些"服务器上已经不存在"的条目——而一个被反序列化失败的、
@@ -609,9 +611,15 @@ public class BitwardenApiClient : IBitwardenApiClient
         request.Headers.Add("Sec-Ch-Ua-Mobile", "?0");
         request.Headers.Add("Sec-Ch-Ua-Platform", "\"Windows\"");
         if (body != null)
-            request.Content = new StringContent(
-                JsonSerializer.Serialize(body, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }),
-                Encoding.UTF8, "application/json");
+        {
+            string json = body switch
+            {
+                BitwardenCipherUploadBody c => JsonSerializer.Serialize(c, BitwardenApiJsonContext.Default.BitwardenCipherUploadBody),
+                BitwardenFolderUploadBody f => JsonSerializer.Serialize(f, BitwardenApiJsonContext.Default.BitwardenFolderUploadBody),
+                _ => throw new NotSupportedException($"Unsupported Bitwarden upload body type: {body.GetType().Name}"),
+            };
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
         return request;
     }
 
@@ -668,7 +676,7 @@ public class BitwardenApiClient : IBitwardenApiClient
     public async Task<BitwardenFolderResponse?> CreateFolderAsync(string accessToken, string name, byte[] encKey, byte[] macKey)
     {
         var encryptedName = BitwardenCrypto.EncryptString(name, encKey, macKey);
-        var body = new { name = encryptedName };
+        var body = new BitwardenFolderUploadBody { Name = encryptedName };
         var request = CreateApiRequest(HttpMethod.Post, "api/folders", accessToken, body);
         var response = await _http.SendAsync(request);
         var respBody = await response.Content.ReadAsStringAsync();
@@ -677,14 +685,14 @@ public class BitwardenApiClient : IBitwardenApiClient
             Log.Warning("CreateFolder failed: {Status} {Body}", (int)response.StatusCode, respBody.Length > 200 ? respBody[..200] : respBody);
             return null;
         }
-        var raw = JsonSerializer.Deserialize<BitwardenRawFolder>(respBody);
+        var raw = JsonSerializer.Deserialize(respBody, BitwardenApiJsonContext.Default.BitwardenRawFolder);
         return raw != null ? new BitwardenFolderResponse { Id = raw.Id, Name = name } : null;
     }
 
     public async Task<bool> UpdateFolderAsync(string accessToken, string folderId, string name, byte[] encKey, byte[] macKey)
     {
         var encryptedName = BitwardenCrypto.EncryptString(name, encKey, macKey);
-        var body = new { name = encryptedName };
+        var body = new BitwardenFolderUploadBody { Name = encryptedName };
         var request = CreateApiRequest(HttpMethod.Put, $"api/folders/{folderId}", accessToken, body);
         var response = await _http.SendAsync(request);
         return response.IsSuccessStatusCode;
@@ -749,7 +757,7 @@ public class BitwardenApiClient : IBitwardenApiClient
             return null;
         }
 
-        var result = JsonSerializer.Deserialize<BitwardenTokenResponse>(body);
+        var result = JsonSerializer.Deserialize(body, BitwardenApiJsonContext.Default.BitwardenTokenResponse);
         if (result == null) return null;
 
         return new BitwardenRefreshResponse
@@ -928,4 +936,94 @@ internal class BitwardenErrorModel
 {
     [JsonPropertyName("Message")] public string? Message { get; set; }
     [JsonPropertyName("Object")] public string? Object { get; set; }
+}
+
+internal sealed class BitwardenPreloginRequest
+{
+    [JsonPropertyName("email")] public string Email { get; set; } = "";
+}
+
+internal sealed class BitwardenFolderUploadBody
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+}
+
+internal sealed class BitwardenCipherUploadBody
+{
+    [JsonPropertyName("type")] public int Type { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("favorite")] public bool Favorite { get; set; }
+    [JsonPropertyName("folderId")] public string? FolderId { get; set; }
+    [JsonPropertyName("login")] public BitwardenUploadLogin? Login { get; set; }
+    [JsonPropertyName("card")] public BitwardenUploadCard? Card { get; set; }
+    [JsonPropertyName("identity")] public BitwardenUploadIdentity? Identity { get; set; }
+    [JsonPropertyName("secureNote")] public BitwardenUploadSecureNote? SecureNote { get; set; }
+    [JsonPropertyName("fields")] public List<BitwardenUploadField>? Fields { get; set; }
+}
+
+internal sealed class BitwardenUploadLogin
+{
+    [JsonPropertyName("username")] public string? Username { get; set; }
+    [JsonPropertyName("password")] public string? Password { get; set; }
+    [JsonPropertyName("totp")] public string? Totp { get; set; }
+    [JsonPropertyName("uris")] public List<BitwardenUploadUri>? Uris { get; set; }
+    [JsonPropertyName("fido2Credentials")] public List<BitwardenUploadFido2Credential>? Fido2Credentials { get; set; }
+}
+
+internal sealed class BitwardenUploadUri
+{
+    [JsonPropertyName("uri")] public string? Uri { get; set; }
+}
+
+internal sealed class BitwardenUploadFido2Credential
+{
+    [JsonPropertyName("credentialId")] public string? CredentialId { get; set; }
+    [JsonPropertyName("keyType")] public string? KeyType { get; set; }
+    [JsonPropertyName("keyAlgorithm")] public string? KeyAlgorithm { get; set; }
+    [JsonPropertyName("keyCurve")] public string? KeyCurve { get; set; }
+    [JsonPropertyName("keyValue")] public string? KeyValue { get; set; }
+    [JsonPropertyName("rpId")] public string? RpId { get; set; }
+    [JsonPropertyName("rpName")] public string? RpName { get; set; }
+    [JsonPropertyName("userHandle")] public string? UserHandle { get; set; }
+    [JsonPropertyName("userName")] public string? UserName { get; set; }
+    [JsonPropertyName("userDisplayName")] public string? UserDisplayName { get; set; }
+    [JsonPropertyName("counter")] public string? Counter { get; set; }
+    [JsonPropertyName("discoverable")] public string? Discoverable { get; set; }
+    [JsonPropertyName("creationDate")] public string CreationDate { get; set; } = "";
+}
+
+internal sealed class BitwardenUploadCard
+{
+    [JsonPropertyName("cardholderName")] public string? CardholderName { get; set; }
+    [JsonPropertyName("number")] public string? Number { get; set; }
+    [JsonPropertyName("brand")] public string? Brand { get; set; }
+    [JsonPropertyName("expMonth")] public string? ExpMonth { get; set; }
+    [JsonPropertyName("expYear")] public string? ExpYear { get; set; }
+    [JsonPropertyName("code")] public string? Code { get; set; }
+}
+
+internal sealed class BitwardenUploadIdentity
+{
+    [JsonPropertyName("firstName")] public string? FirstName { get; set; }
+    [JsonPropertyName("lastName")] public string? LastName { get; set; }
+    [JsonPropertyName("email")] public string? Email { get; set; }
+    [JsonPropertyName("phone")] public string? Phone { get; set; }
+    [JsonPropertyName("ssn")] public string? Ssn { get; set; }
+    [JsonPropertyName("username")] public string? Username { get; set; }
+    [JsonPropertyName("address1")] public string? Address1 { get; set; }
+}
+
+internal sealed class BitwardenUploadSecureNote
+{
+    [JsonPropertyName("type")] public int Type { get; set; }
+}
+
+internal sealed class BitwardenUploadField
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("value")] public string? Value { get; set; }
+    [JsonPropertyName("type")] public int Type { get; set; }
+    [JsonPropertyName("hidden")] public bool Hidden { get; set; }
 }

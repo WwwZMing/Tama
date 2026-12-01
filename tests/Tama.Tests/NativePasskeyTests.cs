@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Tama.Core.Interfaces;
 using Tama.Data.Database;
 using Tama.Services.Passkey;
@@ -35,11 +34,11 @@ public sealed class NativePasskeyTests : IDisposable
         _vaultConn = new SqliteConnection("Data Source=:memory:");
         _vaultConn.Open();
 
-        _authDb = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _authDb.Database.EnsureCreated();
+        _authDb = new AuthDbContext(_authConn);
+        _authDb.EnsureCreated();
 
-        _vaultDb = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_vaultConn).Options);
-        _vaultDb.Database.EnsureCreated();
+        _vaultDb = new TamaDbContext(_vaultConn);
+        _vaultDb.EnsureCreated();
 
         _keyService = new DatabaseKeyService();
         _keyService.SetKey(RandomNumberGenerator.GetBytes(32));
@@ -148,7 +147,7 @@ public sealed class NativePasskeyTests : IDisposable
         Assert.Equal(userId, assertion.UserId);
         Assert.Equal(0x1D, assertion.AuthenticatorData[32]);
 
-        var stored = await _vaultDb.PasskeyCredentials.SingleAsync();
+        var stored = Assert.Single(await _vaultDb.GetAllPasskeysAsync());
         using var verifyEcdsa = ECDsa.Create();
         verifyEcdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(stored.PublicKey), out _);
         var signedPayload = assertion.AuthenticatorData.Concat(getClientDataHash).ToArray();
@@ -180,7 +179,7 @@ public sealed class NativePasskeyTests : IDisposable
             ClientDataHash: getHash,
             AllowCredentialIds: []));
 
-        var stored = await _vaultDb.PasskeyCredentials.SingleAsync();
+        var stored = Assert.Single(await _vaultDb.GetAllPasskeysAsync());
         using var verifyRsa = RSA.Create();
         verifyRsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(stored.PublicKey), out _);
         var signedPayload = assertion.AuthenticatorData.Concat(getHash).ToArray();

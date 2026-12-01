@@ -1,7 +1,6 @@
 using Tama.Data.Database;
 using Tama.Services.Vault;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -23,36 +22,37 @@ public class CipherGetTests : IDisposable
     {
         _conn = new SqliteConnection("DataSource=:memory:");
         _conn.Open();
-        var options = new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(_conn).Options;
-        _db = new TamaDbContext(options);
-        _db.Database.EnsureCreated();
+        _db = new TamaDbContext(_conn);
+        _db.EnsureCreated();
 
-        _db.Ciphers.Add(new Tama.Core.Models.Cipher
+        _db.UpsertCiphersAsync(new[]
         {
-            Id = _id,
-            Type = Tama.Core.Models.CipherType.Login,
-            Name = "GitHub",
-            Notes = "备注",
-            Login = new Tama.Core.Models.CipherLogin
+            new Tama.Core.Models.Cipher
             {
-                Username = "octocat",
-                Password = "s3cret",
-                Totp = "JBSWY3DPEHPK3PXP",
-                Uris = new() { "https://github.com" },
+                Id = _id,
+                Type = Tama.Core.Models.CipherType.Login,
+                Name = "GitHub",
+                Notes = "备注",
+                Login = new Tama.Core.Models.CipherLogin
+                {
+                    Username = "octocat",
+                    Password = "s3cret",
+                    Totp = "JBSWY3DPEHPK3PXP",
+                    Uris = new() { "https://github.com" },
+                },
             },
-        });
-        _db.Ciphers.Add(new Tama.Core.Models.Cipher
-        {
-            Id = _deletedId,
-            Type = Tama.Core.Models.CipherType.Login,
-            Name = "AlreadyDeleted",
-            DeletedAt = DateTime.UtcNow,
-            Login = new Tama.Core.Models.CipherLogin { Uris = new() },
-        });
-        _db.SaveChanges();
+            new Tama.Core.Models.Cipher
+            {
+                Id = _deletedId,
+                Type = Tama.Core.Models.CipherType.Login,
+                Name = "AlreadyDeleted",
+                DeletedAt = DateTime.UtcNow,
+                Login = new Tama.Core.Models.CipherLogin { Uris = new() },
+            },
+        }).GetAwaiter().GetResult();
 
-        // 服务是 Scoped，测试里手动给第二个上下文，确保读的是库里的数据而不是被跟踪的实体
-        _db2 = new TamaDbContext(options);
+        // 服务是 Scoped，测试里手动给第二个上下文，确保读的是库里的数据
+        _db2 = new TamaDbContext(_conn);
         _svc = new CipherService(_db2, null!, null!);
     }
 

@@ -2,7 +2,6 @@ using Tama.Core.Models;
 using Tama.Data.Database;
 using Tama.Services.Auth;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Tama.Tests;
@@ -36,8 +35,8 @@ public class AccountSecretsTests : IDisposable
     {
         _authConn = new SqliteConnection("DataSource=:memory:");
         _authConn.Open();
-        _auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(_authConn).Options);
-        _auth.Database.EnsureCreated();
+        _auth = new AuthDbContext(_authConn);
+        _auth.EnsureCreated();
 
         _keyService.SetKey(DbKey);
         _accounts = new BitwardenAccountService(_auth, _keyService, _client);
@@ -58,8 +57,7 @@ public class AccountSecretsTests : IDisposable
             DerivedMacKey = Convert.ToBase64String(MacKey),
         };
         account.EncryptSensitiveFields(DbKey);
-        _auth.Accounts.Add(account);
-        _auth.SaveChanges();
+        _auth.UpsertAccountAsync(account).GetAwaiter().GetResult();
     }
 
     [Fact]
@@ -72,9 +70,9 @@ public class AccountSecretsTests : IDisposable
         Assert.Equal("plain-access-token", keys!.Value.accessToken);
 
         // 调用方紧接着就会落库（AuthRefresh 的 SyncCache 更新、FolderService 都是这么做的）
-        await _auth.SaveChangesAsync();
+        await _auth.UpsertSyncCacheAsync(new SyncCache { Id = "cache-1", AccountId = AccountId });
 
-        var after = await _auth.Accounts.AsNoTracking().SingleAsync();
+        var after = Assert.Single(await _auth.GetAllAccountsAsync());
         Assert.StartsWith("enc:", after.AccessToken);
         Assert.StartsWith("enc:", after.DerivedEncKey);
         Assert.StartsWith("enc:", after.DerivedMacKey);
@@ -92,7 +90,7 @@ public class AccountSecretsTests : IDisposable
         // （靠 FindBitwardenAccount 先把同一个被跟踪实例解成明文）。
         Assert.Equal("plain-refresh-token", _client.RefreshedRefreshTokenSeen);
 
-        var after = await _auth.Accounts.AsNoTracking().SingleAsync();
+        var after = Assert.Single(await _auth.GetAllAccountsAsync());
         Assert.StartsWith("enc:", after.RefreshToken);
         Assert.StartsWith("enc:", after.AccessToken);
     }

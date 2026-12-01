@@ -203,70 +203,68 @@ public static class CipherMapper
         // （表共享的 optional dependent 在所有列都是 null 时不 materialize），
         // 那种条目如果漏发 fido2Credentials，服务端就会把它那枚通行密钥抹掉。
         var fido2 = Fido2ToRemote(cipher, E);
-        object? login = cipher.Login == null && fido2 == null ? null : new
+        BitwardenUploadLogin? login = cipher.Login == null && fido2 == null ? null : new BitwardenUploadLogin
         {
-            username = E(cipher.Login?.Username),
-            password = E(cipher.Login?.Password),
-            totp = E(cipher.Login?.Totp),
-            uris = cipher.Login?.Uris?.Select(u => new { uri = E(u) }).ToList(),
-            fido2Credentials = fido2,
+            Username = E(cipher.Login?.Username),
+            Password = E(cipher.Login?.Password),
+            Totp = E(cipher.Login?.Totp),
+            Uris = cipher.Login?.Uris?.Select(u => new BitwardenUploadUri { Uri = E(u) }).ToList(),
+            Fido2Credentials = fido2,
         };
 
-        object? card = cipher.Card == null ? null : new
+        BitwardenUploadCard? card = cipher.Card == null ? null : new BitwardenUploadCard
         {
-            cardholderName = E(cipher.Card.CardholderName),
-            number = E(cipher.Card.Number),
-            brand = E(cipher.Card.Brand),
-            expMonth = E(cipher.Card.ExpMonth),
-            expYear = E(cipher.Card.ExpYear),
-            code = E(cipher.Card.Code),
+            CardholderName = E(cipher.Card.CardholderName),
+            Number = E(cipher.Card.Number),
+            Brand = E(cipher.Card.Brand),
+            ExpMonth = E(cipher.Card.ExpMonth),
+            ExpYear = E(cipher.Card.ExpYear),
+            Code = E(cipher.Card.Code),
         };
 
         // 身份信息只回推本地装得下的那几个字段；多段地址按单行发回（Address1）。
         // 见类注释：装了 Address2/City/… 的条目会被 CanStoreLocally 挡在拉取之外，
         // 所以这里不会把服务器上已有的多段地址压扁。
-        object? identity = cipher.Identity == null ? null : new
+        BitwardenUploadIdentity? identity = cipher.Identity == null ? null : new BitwardenUploadIdentity
         {
-            firstName = E(cipher.Identity.FirstName),
-            lastName = E(cipher.Identity.LastName),
-            email = E(cipher.Identity.Email),
-            phone = E(cipher.Identity.Phone),
-            ssn = E(cipher.Identity.Ssn),
-            username = E(cipher.Identity.Username),
-            address1 = E(cipher.Identity.Address),
+            FirstName = E(cipher.Identity.FirstName),
+            LastName = E(cipher.Identity.LastName),
+            Email = E(cipher.Identity.Email),
+            Phone = E(cipher.Identity.Phone),
+            Ssn = E(cipher.Identity.Ssn),
+            Username = E(cipher.Identity.Username),
+            Address1 = E(cipher.Identity.Address),
         };
 
         // 安全笔记：Bitwarden 要 secureNote.type（0=通用），正文照旧走 notes
-        object? secureNote = cipher.Type == CipherType.SecureNote || cipher.SecureNote != null
-            ? new { type = 0 }
+        BitwardenUploadSecureNote? secureNote = cipher.Type == CipherType.SecureNote || cipher.SecureNote != null
+            ? new BitwardenUploadSecureNote { Type = 0 }
             : null;
 
         var fields = cipher.Fields is { Count: > 0 }
-            ? cipher.Fields.Select(f => new
+            ? cipher.Fields.Select(f => new BitwardenUploadField
             {
-                name = E(f.Name),
-                value = E(f.Value),
-                type = f.Type,
-                hidden = f.Hidden,
-            }).ToList<object>()
+                Name = E(f.Name),
+                Value = E(f.Value),
+                Type = f.Type,
+                Hidden = f.Hidden,
+            }).ToList()
             : null;
 
-        var body = new
+        return new BitwardenCipherUploadBody
         {
-            type = (int)cipher.Type,
-            name = BitwardenCrypto.EncryptString(cipher.Name ?? "", encKey, macKey),
-            notes = E(cipher.Notes),
-            key = BitwardenCrypto.EncryptCipherKey(cipherKey, userEncKey, userMacKey),
-            favorite = cipher.Favorite,
-            folderId = cipher.FolderId?.ToString(),
-            login,
-            card,
-            identity,
-            secureNote,
-            fields,
+            Type = (int)cipher.Type,
+            Name = BitwardenCrypto.EncryptString(cipher.Name ?? "", encKey, macKey),
+            Notes = E(cipher.Notes),
+            Key = BitwardenCrypto.EncryptCipherKey(cipherKey, userEncKey, userMacKey),
+            Favorite = cipher.Favorite,
+            FolderId = cipher.FolderId?.ToString(),
+            Login = login,
+            Card = card,
+            Identity = identity,
+            SecureNote = secureNote,
+            Fields = fields,
         };
-
-        return body;
     }
 
     /// <summary>
@@ -281,25 +279,25 @@ public static class CipherMapper
     /// **所有字段都是用条目密钥加密的 EncString**，包括 counter（"0"）和 discoverable（"true"）——
     /// 它们是**字符串的密文**，不是数字/布尔。
     /// </summary>
-    private static List<object>? Fido2ToRemote(Cipher cipher, Func<string?, string?> encrypt)
+    private static List<BitwardenUploadFido2Credential>? Fido2ToRemote(Cipher cipher, Func<string?, string?> encrypt)
     {
         if (cipher.Fido2Credentials is not { Count: > 0 }) return null;
 
-        return cipher.Fido2Credentials.Select(f => (object)new
+        return cipher.Fido2Credentials.Select(f => new BitwardenUploadFido2Credential
         {
-            credentialId = encrypt(f.CredentialId),
-            keyType = encrypt(f.KeyType),
-            keyAlgorithm = encrypt(f.KeyAlgorithm),
-            keyCurve = encrypt(f.KeyCurve),
-            keyValue = encrypt(f.KeyValue),
-            rpId = encrypt(f.RpId),
-            rpName = encrypt(f.RpName),
-            userHandle = encrypt(f.UserHandle),
-            userName = encrypt(f.UserName),
-            userDisplayName = encrypt(f.UserDisplayName),
-            counter = encrypt(f.Counter.ToString(CultureInfo.InvariantCulture)),
-            discoverable = encrypt(f.Discoverable ? "true" : "false"),
-            creationDate = AsUtcIso(f.CreationDate),
+            CredentialId = encrypt(f.CredentialId),
+            KeyType = encrypt(f.KeyType),
+            KeyAlgorithm = encrypt(f.KeyAlgorithm),
+            KeyCurve = encrypt(f.KeyCurve),
+            KeyValue = encrypt(f.KeyValue),
+            RpId = encrypt(f.RpId),
+            RpName = encrypt(f.RpName),
+            UserHandle = encrypt(f.UserHandle),
+            UserName = encrypt(f.UserName),
+            UserDisplayName = encrypt(f.UserDisplayName),
+            Counter = encrypt(f.Counter.ToString(CultureInfo.InvariantCulture)),
+            Discoverable = encrypt(f.Discoverable ? "true" : "false"),
+            CreationDate = AsUtcIso(f.CreationDate),
         }).ToList();
     }
 

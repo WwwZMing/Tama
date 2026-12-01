@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Tama.Core.Contracts;
 using Tama.Core.Formats;
 using Tama.Core.Models;
@@ -46,8 +45,8 @@ public class PasskeyBackupTests : IDisposable
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
-        var db = new TamaDbContext(new DbContextOptionsBuilder<TamaDbContext>().UseSqlite(conn).Options);
-        db.Database.EnsureCreated();
+        var db = new TamaDbContext(conn);
+        db.EnsureCreated();
         _disposables.Add(conn);
         _disposables.Add(db);
         return db;
@@ -57,8 +56,8 @@ public class PasskeyBackupTests : IDisposable
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
-        var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseSqlite(conn).Options);
-        db.Database.EnsureCreated();
+        var db = new AuthDbContext(conn);
+        db.EnsureCreated();
         _disposables.Add(conn);
         _disposables.Add(db);
         return db;
@@ -85,7 +84,7 @@ public class PasskeyBackupTests : IDisposable
         var pkcs8 = ecdsa.ExportPkcs8PrivateKey();
         var spki = ecdsa.ExportSubjectPublicKeyInfo();
 
-        db.PasskeyCredentials.Add(new PasskeyCredentialRecord
+        db.UpsertPasskeyAsync(new PasskeyCredentialRecord
         {
             CredentialId = PasskeyService.Base64Url(SHA256.HashData(spki)),
             RpId = "github.com",
@@ -96,8 +95,7 @@ public class PasskeyBackupTests : IDisposable
             EncryptedPrivateKey = PasskeyService.EncryptKey(pkcs8, DbKey),
             Counter = 3,
             CreatedAt = CreatedAt,
-        });
-        db.SaveChanges();
+        }).GetAwaiter().GetResult();
         return pkcs8;
     }
 
@@ -144,7 +142,7 @@ public class PasskeyBackupTests : IDisposable
         var sourceVault = NewVault();
         var sourceAuth = NewAuth();
         var pkcs8 = SeedPasskey(sourceVault);
-        sourceVault.Ciphers.Add(new Cipher
+        await sourceVault.UpsertCipherAsync(new Cipher
         {
             Id = Guid.NewGuid(),
             Type = CipherType.Login,
@@ -152,7 +150,6 @@ public class PasskeyBackupTests : IDisposable
             SyncStatus = "synced",
             Login = new CipherLogin { Username = "erica@example.com", Password = "pg" },
         });
-        await sourceVault.SaveChangesAsync();
 
         var json = Serialize(Ciphers(sourceVault, sourceAuth).BuildExportFile());
 
@@ -163,7 +160,7 @@ public class PasskeyBackupTests : IDisposable
         Assert.Equal(1, result.PasskeysImported);
         Assert.Empty(result.Warnings);
 
-        var restored = await targetVault.PasskeyCredentials.AsNoTracking().SingleAsync();
+        var restored = Assert.Single(await targetVault.GetAllPasskeysAsync());
         Assert.Equal("github.com", restored.RpId);
         Assert.Equal("erica@example.com", restored.UserName);
         Assert.Equal(3, restored.Counter);
@@ -188,7 +185,7 @@ public class PasskeyBackupTests : IDisposable
 
         Assert.Equal(1, first.PasskeysImported);
         Assert.Equal(0, second.PasskeysImported);
-        Assert.Equal(1, await vault.PasskeyCredentials.CountAsync());   // 不重复、不覆盖
+        Assert.Single(await vault.GetAllPasskeysAsync());   // 不重复、不覆盖
     }
 
     [Fact]
@@ -214,6 +211,6 @@ public class PasskeyBackupTests : IDisposable
 
         Assert.Equal(1, result.Imported);
         Assert.Equal(0, result.PasskeysImported);
-        Assert.Equal(0, await vault.PasskeyCredentials.CountAsync());
+        Assert.Empty(await vault.GetAllPasskeysAsync());
     }
 }
